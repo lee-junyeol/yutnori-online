@@ -10,29 +10,31 @@ export const DebugInfo: React.FC = () => {
 
             <div className="mb-4">
                 <div className="text-gray-400">Current Player</div>
-                <div className="text-green-400">{state.players[state.currentPlayerIndex]}</div>
+                <div className="text-green-400">
+                    {state.gameState.players[state.gameState.currentTurnPlayerIndex]?.name || 'Unknown'}
+                </div>
             </div>
 
             <div className="mb-4">
                 <div className="text-gray-400">Yut Results</div>
-                <div>{JSON.stringify(state.yutResults)}</div>
+                <div>{JSON.stringify(state.gameState.yutResults)}</div>
             </div>
 
             <div className="mb-4">
                 <div className="text-gray-400">Winner</div>
-                <div>{state.winner || 'None'}</div>
+                <div>{(state.gameState.winnerIndex !== null && state.gameState.winnerIndex !== -1) ? state.gameState.players[state.gameState.winnerIndex].name : 'None'}</div>
             </div>
 
             <div className="mb-4">
                 <div className="text-gray-400">Pieces (On Board)</div>
-                {state.pieces.filter(p => p.position !== 0 && !p.isFinished).map(p => (
-                    <div key={p.id}>{p.id}: Pos {p.position}</div>
+                {state.gameState.players.flatMap(p => p.pieces).filter((p: any) => p.currentNodeId !== 0 && !p.isFinished).map((p: any) => (
+                    <div key={p.id}>{p.id}: Node {p.currentNodeId}</div>
                 ))}
             </div>
 
             <div className="mb-4">
                 <div className="text-gray-400">Pieces (Start)</div>
-                {state.pieces.filter(p => p.position === 0).map(p => (
+                {state.gameState.players.flatMap(p => p.pieces).filter((p: any) => p.currentNodeId === 0).map((p: any) => (
                     <div key={p.id}>{p.id}</div>
                 ))}
             </div>

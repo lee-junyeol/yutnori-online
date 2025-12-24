@@ -103,4 +103,29 @@ export const getNextNode = (currentId: number, previousId: number): number => {
 // Since we don't track "which path we are on" in the Piece state explicitly (only current node),
 // we might need to infer or store "previousNode" in Piece state?
 // The `Piece` interface has `currentNodeId`. Maybe add `previousNodeId`?
-// Let's assume we will add `previousNodeId` to Piece state in `types.ts` or `game.ts` logic.
+// ... (previous content)
+
+export const BOARD_GRAPH: Record<number, number[]> = {
+    // Define graph connections if needed for BFS/DFS, or just rely on next/shortcut
+    // For now, simple next connections
+    0: [1],
+    1: [2], 2: [3], 3: [4], 4: [5],
+    5: [6, 21], // Split point
+    6: [7], 7: [8], 8: [9], 9: [10],
+    10: [11, 26], // Split point
+    11: [12], 12: [13], 13: [14], 14: [15],
+    15: [16],
+    16: [17], 17: [18], 18: [19], 19: [20],
+    20: [0], // End loops to start? Or just end.
+    21: [22], 22: [23],
+    23: [24, 28], // Center split
+    24: [25], 25: [15],
+    26: [27], 27: [23],
+    28: [29], 29: [20]
+};
+
+export const SHORTCUTS: Record<number, number> = {
+    5: 21,
+    10: 26,
+    23: 28
+};
