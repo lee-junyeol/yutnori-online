@@ -38,13 +38,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
         // Vite 환경변수를 활용한 자동 전환
         const isProd = import.meta.env.PROD; // 배포 모드면 true
 
-        const SERVER_URL = isProd
-            ? 'http://junyeol.com'   // 배포 시: 도메인 주소 (포트 번호 없이!)
-            : 'http://localhost:3001'; // 개발 시: 로컬 주소
+        const SERVER_URL = import.meta.env.PROD
+            ? 'http://junyeol.com'  // 배포 시: 포트 번호 없이 도메인만! (Nginx가 알아서 3001로 보내줌)
+            : 'http://localhost:3001'; // 개발 시
 
         const socket = io(SERVER_URL, {
-            path: '/socket.io', // 이 설정이 중요합니다
-            transports: ['websocket']
+            path: '/socket.io/', // 중요: Nginx 설정과 맞춰줍니다.
+            transports: ['websocket', 'polling'], // 연결 방식 지정
+            withCredentials: true,
         });
 
         socket.on('connect', () => {
