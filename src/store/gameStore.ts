@@ -35,7 +35,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
     connectToServer: () => {
         if (get().socket) return;
 
-        const socket = io('http://localhost:3001');
+        // Vite 환경변수를 활용한 자동 전환
+        const isProd = import.meta.env.PROD; // 배포 모드면 true
+
+        const SERVER_URL = isProd
+            ? 'http://junyeol.com'   // 배포 시: 도메인 주소 (포트 번호 없이!)
+            : 'http://localhost:3001'; // 개발 시: 로컬 주소
+
+        const socket = io(SERVER_URL, {
+            path: '/socket.io', // 이 설정이 중요합니다
+            transports: ['websocket']
+        });
 
         socket.on('connect', () => {
             console.log('Connected to server');
