@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Background Circle -->
+  <circle cx="50" cy="50" r="48" fill="#FFF9C4" stroke="#5D4037" stroke-width="2"/>
+  
+  <!-- Sticks Group -->
+  <g transform="translate(50, 50)">
+    <!-- Stick 1 (Rotated -45deg) -->
+    <g transform="rotate(-45)">
+      <rect x="-10" y="-35" width="20" height="70" rx="5" fill="#FFE082" stroke="#5D4037" stroke-width="2"/>
+      <!-- X marks -->
+      <path d="M-5 -25 L5 -15 M5 -25 L-5 -15" stroke="#5D4037" stroke-width="2" stroke-linecap="round"/>
+      <path d="M-5 -5 L5 5 M5 -5 L-5 5" stroke="#5D4037" stroke-width="2" stroke-linecap="round"/>
+      <path d="M-5 15 L5 25 M5 15 L-5 25" stroke="#5D4037" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    
+    <!-- Stick 2 (Rotated 45deg) -->
+    <g transform="rotate(45)">
+      <rect x="-10" y="-35" width="20" height="70" rx="5" fill="#FFE082" stroke="#5D4037" stroke-width="2"/>
+      <!-- X marks -->
+      <path d="M-5 -25 L5 -15 M5 -25 L-5 -15" stroke="#5D4037" stroke-width="2" stroke-linecap="round"/>
+      <path d="M-5 -5 L5 5 M5 -5 L-5 5" stroke="#5D4037" stroke-width="2" stroke-linecap="round"/>
+      <path d="M-5 15 L5 25 M5 15 L-5 25" stroke="#5D4037" stroke-width="2" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>
