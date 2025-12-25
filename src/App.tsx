@@ -23,11 +23,20 @@ function App() {
 
   const handleShare = () => {
     if (!roomId) return;
-    const url = `${window.location.origin}?room=${roomId}`;
-    navigator.clipboard.writeText(url).then(() => {
-      setShowCopied(true);
-      setTimeout(() => setShowCopied(false), 2000);
-    });
+    const url = new URL(window.location.href);
+    url.searchParams.set('room', roomId);
+    const shareUrl = url.toString();
+
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(shareUrl).then(() => {
+        setShowCopied(true);
+        setTimeout(() => setShowCopied(false), 2000);
+      }).catch(() => {
+        prompt("Copy this link:", shareUrl);
+      });
+    } else {
+      prompt("Copy this link:", shareUrl);
+    }
   };
 
   useEffect(() => {
