@@ -27,6 +27,14 @@ export const GameControls: React.FC = () => {
             console.log('GameControls received lastThrow:', lastThrow);
             setThrowResult(lastThrow.result);
             setIsThrowing(true);
+
+            // If screen is too short, the 3D scene is hidden (CSS 'tall:flex').
+            // We must auto-complete the animation so the game doesn't get stuck.
+            if (window.innerHeight < 780) {
+                setTimeout(() => {
+                    handleAnimationComplete();
+                }, 2000); // Wait 2s to show "Throwing..." briefly
+            }
         }
     }, [lastThrow]);
 

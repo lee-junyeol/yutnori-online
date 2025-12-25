@@ -152,7 +152,13 @@ io.on('connection', (socket: Socket) => {
                 if (room.players.length === 0) {
                     delete rooms[roomId];
                     logToRoom(roomId, `Room deleted (empty).`);
-                    // Maybe we shouldn't delete the log file? Yes, keep it for history.
+                } else {
+                    // Update game state for remaining players
+                    // NOTE: This resets the game state, similar to join logic.
+                    // Ideally we should handle "pause" or "AI replacement", but for now we sync the list.
+                    const playerNames = room.players.map(p => p.name);
+                    room.game = new YutGame(playerNames);
+                    io.to(roomId).emit('game_state_update', room.game.getState());
                 }
                 break;
             }
