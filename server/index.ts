@@ -9,8 +9,15 @@ const app = express();
 const httpServer = createServer(app);
 const io = new Server(httpServer, {
     cors: {
-        origin: "http://localhost:5173",
-        methods: ["GET", "POST"]
+        origin: [
+            "http://localhost:5173",
+            "http://junyeol.com",
+            "http://www.junyeol.com",
+            "https://junyeol.com",
+            "https://www.junyeol.com"
+        ],
+        methods: ["GET", "POST"],
+        credentials: true
     }
 });
 
