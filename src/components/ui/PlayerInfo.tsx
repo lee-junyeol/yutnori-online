@@ -7,7 +7,7 @@ export const PlayerInfo: React.FC = () => {
     const { players, currentTurnPlayerIndex } = gameState;
 
     return (
-        <div className="flex flex-col lg:flex-row gap-2 w-full h-full">
+        <div className="flex flex-col lg:flex-row gap-2 w-full">
             {players.map((player, idx) => (
                 <div
                     key={player.id}

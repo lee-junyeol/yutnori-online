@@ -49,7 +49,7 @@ export const GameControls: React.FC = () => {
     };
 
     return (
-        <div className="flex flex-col gap-2 p-2 bg-white dark:bg-gray-800 rounded-lg shadow-md w-full h-full transition-colors duration-300 overflow-hidden">
+        <div className="flex flex-col gap-2 p-2 bg-white dark:bg-gray-800 rounded-lg shadow-md w-full transition-colors duration-300 overflow-hidden">
             {/* Turn Info */}
             <div className="text-center shrink-0">
                 <p className="text-xs text-gray-500 dark:text-gray-400">Current Turn</p>
@@ -64,8 +64,8 @@ export const GameControls: React.FC = () => {
                     onClick={isGameOver ? resetGame : handleThrow}
                     disabled={!isGameOver && (isThrowing || !isMyTurn || gameState.throwsRemaining <= 0)}
                     className={`w-full py-3 text-white font-bold rounded-lg shadow transition disabled:opacity-50 disabled:cursor-not-allowed text-sm ${isGameOver
-                            ? 'bg-green-600 hover:bg-green-700'
-                            : 'bg-amber-600 hover:bg-amber-700 active:scale-95'
+                        ? 'bg-green-600 hover:bg-green-700'
+                        : 'bg-amber-600 hover:bg-amber-700 active:scale-95'
                         }`}
                 >
                     {isGameOver

@@ -10,7 +10,6 @@ import { Sun, Moon, Eye, EyeOff, Share2 } from 'react-feather';
 function App() {
   const { roomId } = useGameStore();
 
-  // Initialize dark mode from system preference
   const [isDarkMode, setIsDarkMode] = React.useState(() => {
     if (typeof window !== 'undefined') {
       return window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -39,24 +38,17 @@ function App() {
     }
   };
 
-
-  // Listen for system preference changes
   useEffect(() => {
     const metaThemeColor = document.querySelector("meta[name='theme-color']");
-
     if (isDarkMode) {
-      // 1. HTML 클래스 변경 (Tailwind)
       document.documentElement.classList.add('dark');
-      // 2. 브라우저 상단바/하단바 색상 변경 (Safari/Chrome) -> Dark Color
-      metaThemeColor?.setAttribute("content", "#111827"); // bg-gray-900 색상
+      metaThemeColor?.setAttribute("content", "#111827");
     } else {
-      // 1. HTML 클래스 변경
       document.documentElement.classList.remove('dark');
-      // 2. 브라우저 상단바/하단바 색상 변경 -> Light Color
-      metaThemeColor?.setAttribute("content", "#f9fafb"); // bg-gray-50 색상
+      metaThemeColor?.setAttribute("content", "#f9fafb");
     }
   }, [isDarkMode]);
-  // Listen for system preference changes
+
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     const handleChange = (e: MediaQueryListEvent) => setIsDarkMode(e.matches);
@@ -65,12 +57,13 @@ function App() {
   }, []);
 
   return (
-    // Outer container: Full bleed background
-    <div className="h-[100dvh] w-full bg-gray-50 dark:bg-gray-900 transition-colors duration-300 relative overflow-hidden flex flex-col">
-      {/* Content Container: Safe Area Padding */}
+    // [Layout Fix 1] fixed inset-0로 화면 고정, overflow-hidden으로 스크롤 원천 차단
+    <div className="fixed inset-0 w-full bg-gray-50 dark:bg-gray-900 transition-colors duration-300 overflow-hidden flex flex-col">
+
+      {/* Safe Area Wrapper */}
       <div className="flex-1 flex flex-col w-full h-full pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
 
-        {/* Global Toggles & Share - Positioned relative to safe area */}
+        {/* Top Right Controls (Absolute) - z-50 to stay on top */}
         <div className="absolute top-[calc(1rem+env(safe-area-inset-top))] right-[calc(1rem+env(safe-area-inset-right))] flex gap-2 z-50">
           {roomId && (
             <button
@@ -85,8 +78,6 @@ function App() {
             <button
               onClick={() => setShowNodeNumbers(!showNodeNumbers)}
               className="p-2 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
-              aria-label="Toggle Node Numbers"
-              title={showNodeNumbers ? "Hide Node Numbers" : "Show Node Numbers"}
             >
               {showNodeNumbers ? <EyeOff size={20} /> : <Eye size={20} />}
             </button>
@@ -94,7 +85,6 @@ function App() {
           <button
             onClick={() => setIsDarkMode(!isDarkMode)}
             className="p-2 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
-            aria-label="Toggle Dark Mode"
           >
             {isDarkMode ? <Sun size={20} /> : <Moon size={20} />}
           </button>
@@ -105,55 +95,81 @@ function App() {
           )}
         </div>
 
-        {/* Main Content */}
-        <div className="flex-1 flex flex-col w-full h-full">
+        {/* Main Layout Area */}
+        {/* [Layout Fix 2] flex-col로 수직 정렬, h-full 대신 flex-1로 공간 채움 */}
+        <div className="flex-1 flex flex-col w-full min-h-0 relative">
+
           {!roomId ? (
             <div className="flex-1 flex items-center justify-center w-full p-4">
               <Lobby />
             </div>
           ) : (
-            <div className="flex flex-col w-full h-full max-w-6xl mx-auto p-4 gap-2 lg:gap-8 pt-16 lg:pt-4">
+            // Game Room Layout
+            // p-4를 유지하되, 내부 요소들이 넘치지 않도록 gap 조절
+            <div className="flex flex-col w-full h-full max-w-6xl mx-auto p-4 gap-4">
+
               {/* Header */}
-              <div className="flex justify-center items-center flex-shrink-0 min-h-[40px]">
-                <h1 className="text-xl lg:text-4xl font-bold text-gray-800 dark:text-white">
+              <div className="flex justify-center items-center flex-none min-h-[40px] z-10 pt-2 lg:pt-0">
+                <h1 className="text-xl lg:text-3xl font-bold text-gray-800 dark:text-white truncate">
                   Yutnori (Room: {roomId})
                 </h1>
               </div>
 
-              {/* Mobile Layout (Vertical Flex) - Visible below lg */}
-              <div className="flex flex-col flex-1 min-h-0 lg:hidden gap-2">
-                {/* Board Area - Flexible, shrinks to fit */}
-                <div className="flex-1 flex items-center justify-center min-h-0">
-                  <div className="w-full max-w-[500px] aspect-square max-h-full object-contain">
+              {/* ---------------- MOBILE LAYOUT (Default) ---------------- */}
+              <div className="lg:hidden flex-1 flex flex-col min-h-0 gap-4">
+
+                {/* 2. Game Board (Flexible) */}
+                {/* flex-1 min-h-0: The only element that shrinks */}
+                <div className="flex-1 min-h-0 w-full flex items-center justify-center">
+                  <div className="w-full h-full max-h-full aspect-square object-contain">
                     <GameBoard showNodeNumbers={showNodeNumbers} />
                   </div>
                 </div>
 
-                {/* Bottom Split View (Controls + Players) */}
-                <div className="flex flex-row gap-2 h-[45%] min-h-[220px] flex-shrink-0">
-                  <div className="flex-1 min-w-0">
+                {/* 3. Controls (Fixed Height / Natural) */}
+                <div className="flex-none z-10">
+                  <div className="bg-white/50 dark:bg-black/20 rounded-lg p-1 backdrop-blur-sm">
                     <GameControls />
                   </div>
-                  <div className="flex-1 min-w-0 overflow-y-auto">
+                </div>
+
+                {/* 4. Player Info (Fixed Height / Natural) */}
+                <div className="flex-none z-10 pb-[env(safe-area-inset-bottom)]">
+                  <div className="bg-white/50 dark:bg-black/20 rounded-lg p-1 backdrop-blur-sm">
                     <PlayerInfo />
                   </div>
                 </div>
               </div>
 
-              {/* Desktop Layout (Standard) - Visible from lg up */}
-              <div className="hidden lg:flex flex-col flex-1 min-h-0 gap-4 w-full">
-                <div className="flex-1 flex flex-row gap-8 items-center justify-center min-h-0">
-                  <div className="flex-1 flex justify-center max-w-[500px] max-h-full aspect-square">
+              {/* ---------------- DESKTOP LAYOUT (lg:flex) ---------------- */}
+              <div className="hidden lg:flex flex-1 min-h-0 gap-6 w-full items-stretch">
+
+                {/* 2. Game Board (Flexible) */}
+                {/* 중앙 배치 및 자동 크기 조절 */}
+                <div className="flex-1 min-h-0 flex items-center justify-center">
+                  <div className="h-full w-full aspect-square max-h-full object-contain">
                     <GameBoard showNodeNumbers={showNodeNumbers} />
                   </div>
-                  <div className="w-80 flex-shrink-0 h-full flex flex-col">
+                </div>
+
+                {/* 3. Sidebar (Controls + Info) */}
+                {/* Width 고정, 높이는 부모(flex-1)를 따름 */}
+                <div className="w-96 flex-none flex flex-col gap-4 h-full">
+
+                  {/* Game Controls Area */}
+                  {/* [Request] 'moves: none' 영역의 높이 확보를 위해 min-h 설정 */}
+                  <div className="flex-none bg-white/50 dark:bg-black/20 rounded-xl p-4 backdrop-blur-sm shadow-sm min-h-[200px]">
                     <GameControls />
                   </div>
-                </div>
-                <div className="w-full flex-shrink-0">
-                  <PlayerInfo />
+
+                  {/* Player Info Area */}
+                  {/* 남는 세로 공간 차지 */}
+                  <div className="flex-1 min-h-[200px] bg-white/50 dark:bg-black/20 rounded-xl p-4 backdrop-blur-sm shadow-sm overflow-y-auto">
+                    <PlayerInfo />
+                  </div>
                 </div>
               </div>
+
             </div>
           )}
         </div>
