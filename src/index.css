@@ -7,9 +7,3 @@ body {
     min-width: 0;
     min-height: 100vh;
 }
-
-@layer base {
-    body {
-        @apply bg-gray-50 dark:bg-gray-900 transition-colors duration-300;
-    }
-}
