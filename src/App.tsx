@@ -40,10 +40,13 @@ function App() {
   };
 
   useEffect(() => {
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
     if (isDarkMode) {
       document.documentElement.classList.add('dark');
+      themeColorMeta?.setAttribute('content', '#111827'); // bg-gray-900
     } else {
       document.documentElement.classList.remove('dark');
+      themeColorMeta?.setAttribute('content', '#f9fafb'); // bg-gray-50
     }
   }, [isDarkMode]);
 
