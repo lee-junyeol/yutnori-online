@@ -11,10 +11,9 @@ const io = new Server(httpServer, {
     cors: {
         origin: [
             "http://localhost:5173",
-            "http://junyeol.com",
-            "http://www.junyeol.com",
-            "https://junyeol.com",
-            "https://www.junyeol.com"
+            // Production domains are handled by Nginx/Same-origin, 
+            // or you can add them dynamically if needed.
+            // For now, we rely on same-origin or Nginx proxying.
         ],
         methods: ["GET", "POST"],
         credentials: true
