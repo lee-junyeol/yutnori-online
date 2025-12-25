@@ -42,10 +42,18 @@ function App() {
 
   // Listen for system preference changes
   useEffect(() => {
+    const metaThemeColor = document.querySelector("meta[name='theme-color']");
+
     if (isDarkMode) {
+      // 1. HTML 클래스 변경 (Tailwind)
       document.documentElement.classList.add('dark');
+      // 2. 브라우저 상단바/하단바 색상 변경 (Safari/Chrome) -> Dark Color
+      metaThemeColor?.setAttribute("content", "#111827"); // bg-gray-900 색상
     } else {
+      // 1. HTML 클래스 변경
       document.documentElement.classList.remove('dark');
+      // 2. 브라우저 상단바/하단바 색상 변경 -> Light Color
+      metaThemeColor?.setAttribute("content", "#f9fafb"); // bg-gray-50 색상
     }
   }, [isDarkMode]);
   // Listen for system preference changes
