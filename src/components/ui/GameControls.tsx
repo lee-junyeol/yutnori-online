@@ -61,11 +61,20 @@ export const GameControls: React.FC = () => {
             {/* Throw/Action Button */}
             <div className="flex justify-center shrink-0">
                 <button
-                    onClick={handleThrow}
-                    disabled={isThrowing || !isMyTurn || gameState.throwsRemaining <= 0}
-                    className="w-full py-3 bg-amber-600 text-white font-bold rounded-lg shadow hover:bg-amber-700 active:scale-95 transition disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+                    onClick={isGameOver ? resetGame : handleThrow}
+                    disabled={!isGameOver && (isThrowing || !isMyTurn || gameState.throwsRemaining <= 0)}
+                    className={`w-full py-3 text-white font-bold rounded-lg shadow transition disabled:opacity-50 disabled:cursor-not-allowed text-sm ${isGameOver
+                            ? 'bg-green-600 hover:bg-green-700'
+                            : 'bg-amber-600 hover:bg-amber-700 active:scale-95'
+                        }`}
                 >
-                    {isThrowing ? 'Throwing...' : (isMyTurn ? (gameState.throwsRemaining > 0 ? 'Throw Yut' : 'Move Pieces') : 'Waiting...')}
+                    {isGameOver
+                        ? `Game Over! ${winnerIndex !== null ? players[winnerIndex].name : ''} Wins! (Play Again)`
+                        : isThrowing
+                            ? 'Throwing...'
+                            : (isMyTurn
+                                ? (gameState.throwsRemaining > 0 ? 'Throw Yut' : 'Move Pieces')
+                                : 'Waiting...')}
                 </button>
             </div>
 
