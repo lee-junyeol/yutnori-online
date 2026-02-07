@@ -1,16 +1,8 @@
-# React + Vite
-
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
-
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+| 구체 y좌표 | 기댓값 | -0.1 | -0.01 | -0.005 | -0.003 | 0 | 0.01 | 0.05 | 0.1 |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| 도 | **15** | 2.37 | 10.31 | 11.84 | **11.92** | 15.27 | 30.06 | 29.98 | 32.42 |
+| 개 | **31** | 13.02 | 23.61 | 31.61 | **35.43** | 39.02 | 28.90 | 23.94 | 16.81 |
+| 걸 | **34** | 33.73 | 38.47 | 38.51 | **33.30** | 29.32 | 9.25 | 6.49 | 3.17 |
+| 윷 | **12** | 50.30 | 23.17 | 13.56 | **11.81** | 8.58 | 2.31 | 0.56 | 0.00 |
+| 모 | **3** | 0.59 | 2.44 | 2.07 | **2.59** | 5.24 | 23.70 | 30.98 | 40.83 |
+| 빽도 | **5** | 0 | 2.00 | 2.64 | **4.84** | 2.56 | 5.78 | 8.05 | 6.77 |
