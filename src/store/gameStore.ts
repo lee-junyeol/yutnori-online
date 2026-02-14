@@ -37,6 +37,7 @@ interface GameStore {
 
   connectToServer: () => void;
   joinRoom: (roomId: string, playerName: string) => void;
+  requestRoomSync: () => void;
   clearJoinError: () => void;
 
   initGame: (playerNames: string[]) => void;
@@ -74,6 +75,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     socket.on('connect', () => {
       socket.emit('request_global_stats');
+      const { roomId, playerName } = get();
+      if (roomId && playerName) {
+        socket.emit('request_room_sync', { roomId, playerName });
+      }
       captureEvent('socket_connected', { socket_id: socket.id });
       set({ isSocketConnected: true });
     });
@@ -162,6 +167,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
       playerName,
       joinError: null,
     });
+  },
+
+  requestRoomSync: () => {
+    const { socket, roomId, playerName } = get();
+    if (!socket || !socket.connected || !roomId || !playerName) return;
+    socket.emit('request_room_sync', { roomId, playerName });
   },
 
   clearJoinError: () => set({ joinError: null }),

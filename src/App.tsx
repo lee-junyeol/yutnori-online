@@ -43,7 +43,7 @@ const BoardFrame: React.FC<{ children: React.ReactNode; minSize?: number }> = ({
 };
 
 function App() {
-  const { roomId, leaveRoom } = useGameStore();
+  const { roomId, leaveRoom, requestRoomSync } = useGameStore();
   const { locale, toggleLocale, m } = useI18n();
 
   const [isDarkMode, setIsDarkMode] = React.useState(() => {
@@ -165,6 +165,24 @@ function App() {
       window.removeEventListener('pagehide', handlePageHide);
     };
   }, [leaveRoom]);
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        requestRoomSync();
+      }
+    };
+    const handleFocus = () => {
+      requestRoomSync();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [requestRoomSync]);
 
   return (
     <div className="fixed inset-0 flex w-full flex-col overflow-hidden bg-slate-100 transition-colors duration-300 dark:bg-slate-950">

@@ -191,6 +191,33 @@ io.on('connection', (socket: Socket) => {
     logToRoom(roomId, `${playerName} joined. Players: ${playerNames.join(', ')}`);
   });
 
+  socket.on('request_room_sync', ({ roomId, playerName }: { roomId: string; playerName: string }) => {
+    const room = rooms[roomId];
+    if (!room) return;
+
+    const playerIndex = room.players.findIndex((p) => p.name === playerName);
+    if (playerIndex !== -1) {
+      room.players[playerIndex].socketId = socket.id;
+      socket.join(roomId);
+      socket.emit('join_success', { roomId, playerName });
+      socket.emit('game_state_update', room.game.getState());
+      return;
+    }
+
+    if (room.players.length >= 4) {
+      socket.emit('join_error', '방이 가득 찼습니다.');
+      return;
+    }
+
+    room.players.push({ socketId: socket.id, name: playerName });
+    const playerNames = room.players.map((p) => p.name);
+    room.game = new YutGame(playerNames);
+    socket.join(roomId);
+    socket.emit('join_success', { roomId, playerName });
+    io.to(roomId).emit('game_state_update', room.game.getState());
+    logToRoom(roomId, `${playerName} re-synced. Players: ${playerNames.join(', ')}`);
+  });
+
   socket.on('start_throw', ({ roomId, throwId, launchConfig }: { roomId: string; throwId: string; launchConfig: ThrowLaunchConfig }) => {
     const room = rooms[roomId];
     if (!room) return;
@@ -256,6 +283,14 @@ io.on('connection', (socket: Socket) => {
 });
 
 const PORT = 3001;
+setInterval(() => {
+  for (const roomId of Object.keys(rooms)) {
+    const room = rooms[roomId];
+    if (!room) continue;
+    io.to(roomId).emit('game_state_update', room.game.getState());
+  }
+}, 2000);
+
 httpServer.listen(PORT, () => {
   console.log(`Allowed CORS origins: ${corsOrigins.join(', ')}`);
   console.log(`Server running on port ${PORT}`);
