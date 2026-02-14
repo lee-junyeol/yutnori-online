@@ -26,7 +26,7 @@ interface YutThrowSceneProps {
 
 interface ThrowingYutStickProps {
   position: [number, number, number];
-  isThrowing: boolean;
+  throwToken: number;
   onUpdate: (state: StickState) => void;
   onTransform?: (transform: StickTransformFrame) => void;
   isBackDo?: boolean;
@@ -57,7 +57,7 @@ const THROW_POSITION_OFFSET = 0.006;
 const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
   position,
   onUpdate,
-  isThrowing,
+  throwToken,
   onTransform,
   isBackDo = false,
   showDebugVisuals = false,
@@ -86,10 +86,13 @@ const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
   const currentVelocity = useRef(0);
   const prevState = useRef<StickState>({ stopped: false, isNak: false, isFlatUp: false });
   const isFinalized = useRef(false);
+  const isThrowingRef = useRef(false);
+  const handledThrowTokenRef = useRef(0);
   const throwStartTime = useRef<number | null>(null);
   const stableTimer = useRef<number | null>(null);
   const maxTimeout = useRef<number | null>(null);
   const slowDownInterval = useRef<number | null>(null);
+  const throwStateTimer = useRef<number | null>(null);
 
   useFrame(() => {
     if (!ref.current || !onTransform) return;
@@ -127,11 +130,17 @@ const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
   }, [api]);
 
   useEffect(() => {
-    if (!isThrowing) return;
+    if (!throwToken || handledThrowTokenRef.current === throwToken) return;
+    handledThrowTokenRef.current = throwToken;
 
     api.linearDamping.set(0.1);
     api.angularDamping.set(0.1);
     isHighDamping.current = false;
+    isThrowingRef.current = true;
+    if (throwStateTimer.current) {
+      window.clearTimeout(throwStateTimer.current);
+      throwStateTimer.current = null;
+    }
 
     throwStartTime.current = Date.now();
     isFinalized.current = false;
@@ -178,7 +187,11 @@ const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
         smoothStop();
       }
     }, 10000);
-  }, [isThrowing, api, position, onUpdate, smoothStop]);
+    throwStateTimer.current = window.setTimeout(() => {
+      isThrowingRef.current = false;
+      throwStateTimer.current = null;
+    }, 500);
+  }, [throwToken, api, position, onUpdate, smoothStop]);
 
   useEffect(() => {
     const unsubscribe = api.velocity.subscribe((v) => {
@@ -197,7 +210,7 @@ const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
 
   useEffect(() => {
     const unsubscribe = api.position.subscribe(([x, y, z]) => {
-      if (isThrowing || !ref.current || isFinalized.current) return;
+      if (isThrowingRef.current || !ref.current || isFinalized.current) return;
 
       const isNakPosition = y <= -0.5;
 
@@ -252,7 +265,15 @@ const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
     });
 
     return unsubscribe;
-  }, [isThrowing, onUpdate, api, smoothStop]);
+  }, [onUpdate, api, smoothStop]);
+
+  useEffect(() => {
+    return () => {
+      if (throwStateTimer.current) {
+        window.clearTimeout(throwStateTimer.current);
+      }
+    };
+  }, []);
 
   return (
     <group ref={ref}>
@@ -456,28 +477,28 @@ export const YutThrowScene: React.FC<YutThrowSceneProps> = ({
 
             <ThrowingYutStick
               position={[-1.2, 5, 0]}
-              isThrowing={isThrowing}
+              throwToken={throwToken}
               onUpdate={(s) => updateStick(0, s)}
               onTransform={(tr) => { transformsRef.current[0] = tr; }}
               showDebugVisuals={showDebugVisuals}
             />
             <ThrowingYutStick
               position={[-0.4, 5, 0]}
-              isThrowing={isThrowing}
+              throwToken={throwToken}
               onUpdate={(s) => updateStick(1, s)}
               onTransform={(tr) => { transformsRef.current[1] = tr; }}
               showDebugVisuals={showDebugVisuals}
             />
             <ThrowingYutStick
               position={[0.4, 5, 0]}
-              isThrowing={isThrowing}
+              throwToken={throwToken}
               onUpdate={(s) => updateStick(2, s)}
               onTransform={(tr) => { transformsRef.current[2] = tr; }}
               showDebugVisuals={showDebugVisuals}
             />
             <ThrowingYutStick
               position={[1.2, 5, 0]}
-              isThrowing={isThrowing}
+              throwToken={throwToken}
               isBackDo
               onUpdate={(s) => updateStick(3, s)}
               onTransform={(tr) => { transformsRef.current[3] = tr; }}

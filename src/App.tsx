@@ -107,6 +107,48 @@ function App() {
   }, []);
 
   useEffect(() => {
+    let wakeLock: WakeLockSentinel | null = null;
+    let disposed = false;
+
+    const requestWakeLock = async () => {
+      if (disposed) return;
+      if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+
+      try {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => {
+          if (!disposed && document.visibilityState === 'visible') {
+            void requestWakeLock();
+          }
+        });
+      } catch {
+        // Ignore failures (unsupported browser, permissions, low battery mode, etc.)
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void requestWakeLock();
+      } else if (wakeLock) {
+        wakeLock.release().catch(() => {});
+        wakeLock = null;
+      }
+    };
+
+    void requestWakeLock();
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      disposed = true;
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (wakeLock) {
+        wakeLock.release().catch(() => {});
+        wakeLock = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     const handleLeave = () => {
       leaveRoom();
     };
