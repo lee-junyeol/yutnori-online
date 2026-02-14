@@ -79,15 +79,20 @@ function App() {
   };
 
   useLayoutEffect(() => {
-    const metaThemeColor = document.getElementById('status-bar') as HTMLMetaElement | null;
+    const themeColorLight = document.getElementById('theme-color-light') as HTMLMetaElement | null;
+    const themeColorDark = document.getElementById('theme-color-dark') as HTMLMetaElement | null;
     const iosStatusBarStyle = document.getElementById('ios-status-bar-style') as HTMLMetaElement | null;
     if (isDarkMode) {
       document.documentElement.classList.add('dark');
-      metaThemeColor?.setAttribute('content', '#020617');
+      themeColorDark?.setAttribute('content', '#020617');
+      themeColorDark?.setAttribute('media', 'all');
+      themeColorLight?.setAttribute('media', 'not all');
       iosStatusBarStyle?.setAttribute('content', 'black-translucent');
     } else {
       document.documentElement.classList.remove('dark');
-      metaThemeColor?.setAttribute('content', '#f1f5f9');
+      themeColorLight?.setAttribute('content', '#f1f5f9');
+      themeColorLight?.setAttribute('media', 'all');
+      themeColorDark?.setAttribute('media', 'not all');
       iosStatusBarStyle?.setAttribute('content', 'default');
     }
   }, [isDarkMode]);
