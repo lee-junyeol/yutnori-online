@@ -111,6 +111,14 @@ const isCurrentTurnSocket = (room: RoomData, socketId: string) => {
   return room.players[turnIndex]?.socketId === socketId;
 };
 
+const clearSocketActiveThrows = (room: RoomData, socketId: string) => {
+  Object.keys(room.activeThrows).forEach((throwId) => {
+    if (room.activeThrows[throwId] === socketId) {
+      delete room.activeThrows[throwId];
+    }
+  });
+};
+
 const removeSocketFromRoom = (socketId: string, targetRoomId?: string) => {
   const roomIds = targetRoomId ? [targetRoomId] : Object.keys(rooms);
 
@@ -121,11 +129,7 @@ const removeSocketFromRoom = (socketId: string, targetRoomId?: string) => {
     const playerIndex = room.players.findIndex((p) => p.socketId === socketId);
     if (playerIndex === -1) continue;
 
-    Object.keys(room.activeThrows).forEach((throwId) => {
-      if (room.activeThrows[throwId] === socketId) {
-        delete room.activeThrows[throwId];
-      }
-    });
+    clearSocketActiveThrows(room, socketId);
 
     room.players.splice(playerIndex, 1);
     pruneRoomPlayers(roomId);
@@ -153,25 +157,20 @@ io.on('connection', (socket: Socket) => {
     }
 
     const activeRoom = rooms[roomId];
-    const beforePlayerIds = activeRoom.players.map((p) => p.socketId).join(',');
-    activeRoom.players = activeRoom.players.filter((player) => io.sockets.sockets.has(player.socketId));
-    const afterPlayerIds = activeRoom.players.map((p) => p.socketId).join(',');
-    const playersChanged = beforePlayerIds !== afterPlayerIds;
-
-    Object.keys(activeRoom.activeThrows).forEach((throwId) => {
-      if (!io.sockets.sockets.has(activeRoom.activeThrows[throwId])) {
-        delete activeRoom.activeThrows[throwId];
-      }
-    });
-
-    if (playersChanged) {
-      const playerNames = activeRoom.players.map((p) => p.name);
-      activeRoom.game = new YutGame(playerNames);
-    }
-
     const existingPlayerIndex = activeRoom.players.findIndex((p) => p.name === playerName);
     if (existingPlayerIndex !== -1) {
-      socket.emit('join_error', '이미 같은 이름의 플레이어가 있습니다.');
+      const existingSocketId = activeRoom.players[existingPlayerIndex].socketId;
+      const isExistingConnected = io.sockets.sockets.has(existingSocketId);
+      if (isExistingConnected) {
+        socket.emit('join_error', '이미 같은 이름의 플레이어가 있습니다.');
+        return;
+      }
+
+      activeRoom.players[existingPlayerIndex].socketId = socket.id;
+      socket.join(roomId);
+      socket.emit('join_success', { roomId, playerName });
+      socket.emit('game_state_update', activeRoom.game.getState());
+      logToRoom(roomId, `${playerName} reconnected.`);
       return;
     }
 
@@ -181,13 +180,16 @@ io.on('connection', (socket: Socket) => {
     }
     activeRoom.players.push({ socketId: socket.id, name: playerName });
 
+    if (activeRoom.game.getState().players.length === 0) {
+      const playerNames = activeRoom.players.map((p) => p.name);
+      activeRoom.game = new YutGame(playerNames);
+    }
+
     socket.join(roomId);
     socket.emit('join_success', { roomId, playerName });
 
-    const playerNames = activeRoom.players.map((p) => p.name);
-    activeRoom.game = new YutGame(playerNames);
-
     io.to(roomId).emit('game_state_update', activeRoom.game.getState());
+    const playerNames = activeRoom.players.map((p) => p.name);
     logToRoom(roomId, `${playerName} joined. Players: ${playerNames.join(', ')}`);
   });
 
@@ -212,13 +214,7 @@ io.on('connection', (socket: Socket) => {
       return;
     }
 
-    room.players.push({ socketId: socket.id, name: playerName });
-    const playerNames = room.players.map((p) => p.name);
-    room.game = new YutGame(playerNames);
-    socket.join(roomId);
-    socket.emit('join_success', { roomId, playerName });
-    io.to(roomId).emit('game_state_update', room.game.getState());
-    logToRoom(roomId, `${playerName} re-synced. Players: ${playerNames.join(', ')}`);
+    socket.emit('room_sync_failed');
   });
 
   socket.on('start_throw', ({ roomId, throwId, launchConfig }: { roomId: string; throwId: string; launchConfig: ThrowLaunchConfig }) => {
@@ -281,7 +277,14 @@ io.on('connection', (socket: Socket) => {
   });
 
   socket.on('disconnect', () => {
-    removeSocketFromRoom(socket.id);
+    for (const roomId of Object.keys(rooms)) {
+      const room = rooms[roomId];
+      if (!room) continue;
+      const playerIndex = room.players.findIndex((p) => p.socketId === socket.id);
+      if (playerIndex === -1) continue;
+      clearSocketActiveThrows(room, socket.id);
+      break;
+    }
   });
 });
 
