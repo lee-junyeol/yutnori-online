@@ -174,9 +174,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({ showNodeNumbers }) => {
                   </div>
                 );
               })}
-              {pieces.length === 0 && (
-                <div className="whitespace-nowrap text-xs text-gray-400 dark:text-gray-500">{m.board.start}</div>
-              )}
             </div>
           );
         }
