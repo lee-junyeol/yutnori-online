@@ -27,8 +27,8 @@ const io = new Server(httpServer, {
     methods: ['GET', 'POST'],
     credentials: true,
   },
-  pingInterval: 5000,
-  pingTimeout: 5000,
+  pingInterval: 25000,
+  pingTimeout: 20000,
 });
 
 const LOGS_DIR = path.join(process.cwd(), 'logs');
@@ -152,16 +152,22 @@ io.on('connection', (socket: Socket) => {
       logToRoom(roomId, `Room created by ${playerName}`);
     }
 
-    const room = rooms[roomId];
-    pruneRoomPlayers(roomId);
-    if (!rooms[roomId]) {
-      rooms[roomId] = {
-        game: new YutGame([]),
-        players: [],
-        activeThrows: {},
-      };
-    }
     const activeRoom = rooms[roomId];
+    const beforePlayerIds = activeRoom.players.map((p) => p.socketId).join(',');
+    activeRoom.players = activeRoom.players.filter((player) => io.sockets.sockets.has(player.socketId));
+    const afterPlayerIds = activeRoom.players.map((p) => p.socketId).join(',');
+    const playersChanged = beforePlayerIds !== afterPlayerIds;
+
+    Object.keys(activeRoom.activeThrows).forEach((throwId) => {
+      if (!io.sockets.sockets.has(activeRoom.activeThrows[throwId])) {
+        delete activeRoom.activeThrows[throwId];
+      }
+    });
+
+    if (playersChanged) {
+      const playerNames = activeRoom.players.map((p) => p.name);
+      activeRoom.game = new YutGame(playerNames);
+    }
 
     const existingPlayerIndex = activeRoom.players.findIndex((p) => p.name === playerName);
     if (existingPlayerIndex !== -1) {

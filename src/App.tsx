@@ -149,14 +149,20 @@ function App() {
   }, []);
 
   useEffect(() => {
-    const handleLeave = () => {
+    const handleBeforeUnload = () => {
       leaveRoom();
     };
-    window.addEventListener('beforeunload', handleLeave);
-    window.addEventListener('pagehide', handleLeave);
+    const handlePageHide = (event: PageTransitionEvent) => {
+      if (!event.persisted) {
+        leaveRoom();
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('pagehide', handlePageHide);
     return () => {
-      window.removeEventListener('beforeunload', handleLeave);
-      window.removeEventListener('pagehide', handleLeave);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', handlePageHide);
     };
   }, [leaveRoom]);
 
