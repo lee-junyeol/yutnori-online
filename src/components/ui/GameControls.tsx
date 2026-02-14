@@ -329,6 +329,8 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
     </div>
   );
 
+  const shouldRenderRemotePanel = !isMyTurn || activeThrow?.source === 'remote';
+
   return (
     <>
       <Card className="h-full overflow-hidden bg-white/90 backdrop-blur dark:bg-slate-900/80">
@@ -424,7 +426,7 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
 
             <div className="min-h-0">
               <SquareFit>
-                {activeThrow?.source === 'remote'
+                {shouldRenderRemotePanel
                   ? renderRemotePanel('h-full w-full')
                   : (
                     <YutThrowScene
@@ -460,7 +462,7 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
             </DialogDescription>
           </DialogHeader>
           {isMobileLayout && (
-            activeThrow?.source === 'remote'
+            shouldRenderRemotePanel
               ? renderRemotePanel('mx-auto w-full max-w-[380px] aspect-square')
               : (
                 <YutThrowScene
