@@ -80,21 +80,21 @@ export const Lobby: React.FC = () => {
   return (
     <div className="flex w-full justify-center">
       <Card className="w-full max-w-md border-slate-200 bg-white/95 shadow-lg dark:border-slate-700 dark:bg-slate-900/90">
-        <CardHeader>
+        <CardHeader className="p-[10px] pb-0">
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="text-3xl text-amber-700 dark:text-amber-500">{m.lobby.title}</CardTitle>
-            <Button type="button" variant="outline" size="icon" onClick={() => setStatsOpen(true)} title={m.lobby.statsButton}>
+            <Button type="button" variant="outline" size="icon" onClick={() => setStatsOpen(true)} title={m.lobby.statsButton} className="squircle-inner rounded-[10px]">
               <BarChart2 size={16} />
             </Button>
           </div>
-          <CardDescription className="text-center">{m.lobby.description}</CardDescription>
+          <CardDescription className="text-left">{m.lobby.description}</CardDescription>
         </CardHeader>
 
-        <CardContent>
-          <form onSubmit={handleJoin} className="flex flex-col gap-4">
+        <CardContent className="p-[10px] pt-[10px]">
+          <form onSubmit={handleJoin} className="flex flex-col gap-[10px]">
             <div>
               <label htmlFor="room-id" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">{m.lobby.roomId}</label>
-              <div className="flex gap-2">
+              <div className="flex gap-[10px]">
                 <Input
                   id="room-id"
                   value={roomId}
@@ -103,12 +103,13 @@ export const Lobby: React.FC = () => {
                     if (joinError) clearJoinError();
                   }}
                   placeholder={m.lobby.enterRoomId}
+                  className="squircle-inner rounded-[10px]"
                   required
                 />
-                <Button type="button" variant="outline" size="icon" onClick={generateRandomRoomId} title={m.lobby.generateRoomId}>
+                <Button type="button" variant="outline" size="icon" onClick={generateRandomRoomId} title={m.lobby.generateRoomId} className="squircle-inner h-10 w-10 shrink-0 rounded-[10px]">
                   <RefreshCw size={16} />
                 </Button>
-                <Button type="button" variant="outline" size="icon" onClick={handleShare} title={m.lobby.copyInviteLink}>
+                <Button type="button" variant="outline" size="icon" onClick={handleShare} title={m.lobby.copyInviteLink} className="squircle-inner h-10 w-10 shrink-0 rounded-[10px]">
                   <Share2 size={16} />
                 </Button>
               </div>
@@ -127,24 +128,25 @@ export const Lobby: React.FC = () => {
                   if (joinError) clearJoinError();
                 }}
                 placeholder={m.lobby.yourName}
+                className="squircle-inner rounded-[10px]"
                 required
               />
             </div>
 
             {joinError && (
-              <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+              <p className="squircle-inner rounded-[10px] border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
                 {joinError}
               </p>
             )}
 
-            <Button type="submit" className="w-full">{m.lobby.joinGame}</Button>
+            <Button type="submit" className="squircle-inner w-full rounded-[10px]">{m.lobby.joinGame}</Button>
           </form>
         </CardContent>
       </Card>
 
       <Dialog open={statsOpen} onOpenChange={setStatsOpen}>
         <DialogOverlay onClick={() => setStatsOpen(false)} />
-        <DialogContent className="max-w-md p-4" onDismiss={() => setStatsOpen(false)}>
+        <DialogContent className="max-w-md p-[10px]" onDismiss={() => setStatsOpen(false)}>
           <DialogHeader>
             <DialogTitle>{m.lobby.statsTitle}</DialogTitle>
             <DialogDescription>{m.lobby.statsDescription}</DialogDescription>
