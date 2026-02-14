@@ -9,11 +9,21 @@ import path from 'path';
 
 const app = express();
 const httpServer = createServer(app);
+const defaultAllowedOrigins = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'https://junyeol.com',
+  'http://junyeol.com',
+];
+const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const corsOrigins = allowedOrigins.length > 0 ? allowedOrigins : defaultAllowedOrigins;
+
 const io = new Server(httpServer, {
   cors: {
-    origin: [
-      'http://localhost:5173',
-    ],
+    origin: corsOrigins,
     methods: ['GET', 'POST'],
     credentials: true,
   },
@@ -241,5 +251,6 @@ io.on('connection', (socket: Socket) => {
 
 const PORT = 3001;
 httpServer.listen(PORT, () => {
+  console.log(`Allowed CORS origins: ${corsOrigins.join(', ')}`);
   console.log(`Server running on port ${PORT}`);
 });

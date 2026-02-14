@@ -82,10 +82,10 @@ function App() {
     const metaThemeColor = document.querySelector("meta[name='theme-color']");
     if (isDarkMode) {
       document.documentElement.classList.add('dark');
-      metaThemeColor?.setAttribute('content', '#111827');
+      metaThemeColor?.setAttribute('content', '#020617');
     } else {
       document.documentElement.classList.remove('dark');
-      metaThemeColor?.setAttribute('content', '#f9fafb');
+      metaThemeColor?.setAttribute('content', '#f1f5f9');
     }
   }, [isDarkMode]);
 
