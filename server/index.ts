@@ -59,8 +59,7 @@ interface ThrowStats {
   counts: Record<string, number>;
 }
 
-const rooms: Record<string, RoomData> = {};
-const globalThrowStats: ThrowStats = {
+const defaultThrowStats = (): ThrowStats => ({
   total: 0,
   counts: {
     '-1': 0,
@@ -71,12 +70,55 @@ const globalThrowStats: ThrowStats = {
     '4': 0,
     '5': 0,
   },
+});
+
+const normalizeThrowStats = (stats: Partial<ThrowStats> | null | undefined): ThrowStats => ({
+  total: Number(stats?.total ?? 0),
+  counts: {
+    '-1': Number(stats?.counts?.['-1'] ?? 0),
+    '0': Number(stats?.counts?.['0'] ?? 0),
+    '1': Number(stats?.counts?.['1'] ?? 0),
+    '2': Number(stats?.counts?.['2'] ?? 0),
+    '3': Number(stats?.counts?.['3'] ?? 0),
+    '4': Number(stats?.counts?.['4'] ?? 0),
+    '5': Number(stats?.counts?.['5'] ?? 0),
+  },
+});
+
+const rooms: Record<string, RoomData> = {};
+const STATS_FILE = path.join(LOGS_DIR, 'global-throw-stats.json');
+const loadGlobalThrowStats = (): ThrowStats => {
+  try {
+    if (!fs.existsSync(STATS_FILE)) {
+      const initial = defaultThrowStats();
+      fs.writeFileSync(STATS_FILE, JSON.stringify(initial, null, 2), 'utf-8');
+      return initial;
+    }
+
+    const raw = fs.readFileSync(STATS_FILE, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<ThrowStats>;
+    return normalizeThrowStats(parsed);
+  } catch (error) {
+    console.error('Failed to load global throw stats, using defaults:', error);
+    return defaultThrowStats();
+  }
 };
+
+const saveGlobalThrowStats = (stats: ThrowStats) => {
+  try {
+    fs.writeFileSync(STATS_FILE, JSON.stringify(stats, null, 2), 'utf-8');
+  } catch (error) {
+    console.error('Failed to persist global throw stats:', error);
+  }
+};
+
+const globalThrowStats: ThrowStats = loadGlobalThrowStats();
 
 const recordGlobalThrowResult = (result: number) => {
   const key = String(result);
   globalThrowStats.total += 1;
   globalThrowStats.counts[key] = (globalThrowStats.counts[key] ?? 0) + 1;
+  saveGlobalThrowStats(globalThrowStats);
 };
 
 const pruneRoomPlayers = (roomId: string) => {
