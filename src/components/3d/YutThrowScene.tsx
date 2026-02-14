@@ -62,7 +62,8 @@ const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
   isBackDo = false,
   showDebugVisuals = false,
 }) => {
-  const modelPath = `${import.meta.env.BASE_URL}yut.stl`;
+  const baseUrl = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
+  const modelPath = `${baseUrl}yut.stl`;
   const stlGeometryRaw = useLoader(STLLoader, modelPath);
   const stlGeometry = useMemo(() => {
     const geo = stlGeometryRaw.clone();

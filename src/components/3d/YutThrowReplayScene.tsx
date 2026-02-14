@@ -15,7 +15,8 @@ const ReplayStick: React.FC<{
   quaternion: [number, number, number, number];
   isBackDo?: boolean;
 }> = ({ position, quaternion, isBackDo = false }) => {
-  const modelPath = `${import.meta.env.BASE_URL}yut.stl`;
+  const baseUrl = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
+  const modelPath = `${baseUrl}yut.stl`;
   const stlGeometryRaw = useLoader(STLLoader, modelPath);
   const geometry = useMemo(() => {
     const geo = stlGeometryRaw.clone();
