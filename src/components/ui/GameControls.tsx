@@ -21,6 +21,8 @@ type ActiveThrowContext = {
   throwId: string;
   source: 'local' | 'remote';
   launchConfig: ThrowLaunchConfig | null;
+  startedAt: number;
+  playerIndex?: number;
 };
 
 interface GameControlsProps {
@@ -107,6 +109,7 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
   const simResultCountedTokenRef = useRef(0);
   const simSettledCountedTokenRef = useRef(0);
   const handledIncomingThrowIdRef = useRef<string | null>(null);
+  const remoteThrowWatchdogRef = useRef<number | null>(null);
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 1023px)');
@@ -139,6 +142,9 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
       if (simTimerRef.current) {
         window.clearTimeout(simTimerRef.current);
       }
+      if (remoteThrowWatchdogRef.current) {
+        window.clearTimeout(remoteThrowWatchdogRef.current);
+      }
     };
   }, []);
 
@@ -160,6 +166,8 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
       throwId: incomingThrow.throwId,
       source: 'remote',
       launchConfig: incomingThrow.launchConfig,
+      startedAt: Date.now(),
+      playerIndex: incomingThrow.playerIndex,
     });
     setIsThrowing(true);
 
@@ -167,6 +175,31 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
       setMobileThrowPopupOpen(true);
     }
   }, [incomingThrow, isMobileLayout]);
+
+  useEffect(() => {
+    if (remoteThrowWatchdogRef.current) {
+      window.clearTimeout(remoteThrowWatchdogRef.current);
+      remoteThrowWatchdogRef.current = null;
+    }
+
+    if (!isThrowing || activeThrow?.source !== 'remote') {
+      return;
+    }
+
+    remoteThrowWatchdogRef.current = window.setTimeout(() => {
+      setIsThrowing(false);
+      setActiveThrow(null);
+      setMobileThrowPopupOpen(false);
+      remoteThrowWatchdogRef.current = null;
+    }, 8000);
+
+    return () => {
+      if (remoteThrowWatchdogRef.current) {
+        window.clearTimeout(remoteThrowWatchdogRef.current);
+        remoteThrowWatchdogRef.current = null;
+      }
+    };
+  }, [activeThrow, isThrowing]);
 
   useEffect(() => {
     if (!lastThrow) {
@@ -204,7 +237,7 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
     const launchConfig = createThrowLaunchConfig();
 
     setLatestResult(null);
-    setActiveThrow({ throwId, source: 'local', launchConfig });
+    setActiveThrow({ throwId, source: 'local', launchConfig, startedAt: Date.now() });
     setIsThrowing(true);
     setThrowToken((prev) => prev + 1);
     startThrow(throwId, launchConfig);

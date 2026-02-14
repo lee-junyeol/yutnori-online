@@ -43,6 +43,8 @@ interface GameBoardProps {
   showNodeNumbers: boolean;
 }
 
+const PRIORITY_MOVE_PICKER_NODE_IDS = new Set([15, 16, 17, 18, 19, 20]);
+
 export const GameBoard: React.FC<GameBoardProps> = ({ showNodeNumbers }) => {
   const { m } = useI18n();
   const { gameState, movePiece, playerName } = useGameStore();
@@ -52,6 +54,12 @@ export const GameBoard: React.FC<GameBoardProps> = ({ showNodeNumbers }) => {
   const [selectedPieceId, setSelectedPieceId] = React.useState<number | null>(null);
   const selectedPiece = currentPlayer?.pieces.find((piece) => piece.id === selectedPieceId && !piece.isFinished) ?? null;
   const selectedPiecePos = selectedPiece ? NODE_POSITIONS[selectedPiece.currentNodeId] : null;
+  const shouldUsePriorityMovePicker = Boolean(
+    isMyTurn
+    && selectedPiece
+    && yutResults.length > 1
+    && PRIORITY_MOVE_PICKER_NODE_IDS.has(selectedPiece.currentNodeId),
+  );
 
   React.useEffect(() => {
     setSelectedPieceId(null);
@@ -93,8 +101,13 @@ export const GameBoard: React.FC<GameBoardProps> = ({ showNodeNumbers }) => {
     <div className="relative mx-auto aspect-square w-full max-w-[500px] box-border p-[2.5%] rounded-lg bg-amber-100 shadow-xl transition-colors duration-300 dark:bg-[#3d2b1f]">
       {isMyTurn && selectedPiece && selectedPiecePos && yutResults.length > 1 && (
         <div
-          className="absolute z-30 flex -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white/95 p-1.5 shadow-lg dark:border-slate-600 dark:bg-slate-900/95"
-          style={{ left: `${selectedPiecePos.x}%`, top: `calc(${selectedPiecePos.y}% + 22px)` }}
+          className="absolute z-[80] flex -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white/95 p-1.5 shadow-xl dark:border-slate-600 dark:bg-slate-900/95"
+          style={{
+            left: `${selectedPiecePos.x}%`,
+            top: shouldUsePriorityMovePicker
+              ? `calc(${selectedPiecePos.y}% - 28px)`
+              : `calc(${selectedPiecePos.y}% + 22px)`,
+          }}
         >
           {yutResults.map((result, resultIndex) => (
             <Button

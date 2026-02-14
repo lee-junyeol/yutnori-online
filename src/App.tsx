@@ -78,14 +78,17 @@ function App() {
     }
   };
 
-  useEffect(() => {
-    const metaThemeColor = document.querySelector("meta[name='theme-color']");
+  useLayoutEffect(() => {
+    const metaThemeColor = document.getElementById('status-bar') as HTMLMetaElement | null;
+    const iosStatusBarStyle = document.getElementById('ios-status-bar-style') as HTMLMetaElement | null;
     if (isDarkMode) {
       document.documentElement.classList.add('dark');
       metaThemeColor?.setAttribute('content', '#020617');
+      iosStatusBarStyle?.setAttribute('content', 'black-translucent');
     } else {
       document.documentElement.classList.remove('dark');
       metaThemeColor?.setAttribute('content', '#f1f5f9');
+      iosStatusBarStyle?.setAttribute('content', 'default');
     }
   }, [isDarkMode]);
 
