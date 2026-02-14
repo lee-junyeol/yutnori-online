@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../sh
 import { Input } from '../shadcn/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogOverlay, DialogTitle } from '../shadcn/ui/dialog';
 import { useI18n } from '../../i18n';
+import { captureEvent } from '../../lib/posthog';
 
 export const Lobby: React.FC = () => {
   const { joinRoom, connectToServer, joinError, clearJoinError, throwStats } = useGameStore();
@@ -47,6 +48,7 @@ export const Lobby: React.FC = () => {
       result += chars.charAt(Math.floor(Math.random() * chars.length));
     }
     setRoomId(result);
+    captureEvent('lobby_room_id_generated');
   };
 
   const handleShare = () => {
@@ -60,6 +62,7 @@ export const Lobby: React.FC = () => {
 
     if (navigator.clipboard && window.isSecureContext) {
       navigator.clipboard.writeText(shareUrl).then(() => {
+        captureEvent('lobby_invite_link_copied', { room_id: roomId });
         setShowCopied(true);
         setTimeout(() => setShowCopied(false), 2000);
       }).catch(() => {
@@ -73,6 +76,7 @@ export const Lobby: React.FC = () => {
   const handleJoin = (e: React.FormEvent) => {
     e.preventDefault();
     if (roomId && playerName) {
+      captureEvent('lobby_join_submitted', { room_id: roomId });
       joinRoom(roomId, playerName);
     }
   };

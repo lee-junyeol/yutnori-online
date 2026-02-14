@@ -17,6 +17,7 @@
     "@types/three": "^0.182.0",
     "clsx": "^2.1.1",
     "express": "^5.2.1",
+    "posthog-js": "^1.256.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-feather": "^2.0.10",

@@ -3,6 +3,7 @@ import { YutGame } from '../logic/game';
 import { YutResult, type GameState } from '../logic/types';
 import { io, Socket } from 'socket.io-client';
 import type { ThrowLaunchConfig, ThrowStateFrame } from '../types/throw';
+import { captureEvent, identifyUser, resetUser } from '../lib/posthog';
 
 type ThrowStats = {
   total: number;
@@ -73,10 +74,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     socket.on('connect', () => {
       socket.emit('request_global_stats');
+      captureEvent('socket_connected', { socket_id: socket.id });
       set({ isSocketConnected: true });
     });
 
     socket.on('disconnect', () => {
+      captureEvent('socket_disconnected');
       set({ isSocketConnected: false });
     });
 
@@ -85,9 +88,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
     });
 
     socket.on('join_error', (message: string) => {
+      captureEvent('room_join_failed', { reason: message });
       set({ joinError: message });
     });
     socket.on('join_success', ({ roomId, playerName }: { roomId: string; playerName: string }) => {
+      identifyUser(`${roomId}:${playerName}`, { room_id: roomId, player_name: playerName });
+      captureEvent('room_joined', { room_id: roomId });
       set({ roomId, playerName, joinError: null });
     });
 
@@ -101,6 +107,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
     });
 
     socket.on('throw_result', (payload: { throwId: string; result: YutResult; playerIndex: number; finalFrame?: ThrowStateFrame }) => {
+      captureEvent('throw_result_received', {
+        throw_id: payload.throwId,
+        result: payload.result,
+        player_index: payload.playerIndex,
+      });
       set({
         lastThrow: { ...payload, timestamp: Date.now() },
         incomingThrow: null,
@@ -163,6 +174,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   startThrow: (throwId, launchConfig) => {
     const { socket, roomId } = get();
     if (socket && socket.connected && roomId) {
+      captureEvent('throw_started', { room_id: roomId, throw_id: throwId });
       socket.emit('start_throw', { roomId, throwId, launchConfig });
     }
   },
@@ -170,6 +182,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   submitThrowResult: (result, throwId, finalFrame) => {
     const { socket, roomId, game } = get();
     if (socket && socket.connected && roomId) {
+      captureEvent('throw_result_submitted', { room_id: roomId, throw_id: throwId, result });
       socket.emit('submit_throw_result', { roomId, result, throwId, finalFrame });
     } else {
       try {
@@ -188,6 +201,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   movePiece: (playerIndex, pieceIndex, yutResultIndex) => {
     const { socket, roomId, game } = get();
     if (socket && socket.connected && roomId) {
+      captureEvent('piece_move_submitted', { room_id: roomId, player_index: playerIndex, piece_index: pieceIndex, yut_result_index: yutResultIndex });
       socket.emit('move_piece', { roomId, playerIndex, pieceIndex, yutResultIndex });
     } else {
       const success = game.movePiece(playerIndex, pieceIndex, yutResultIndex);
@@ -200,6 +214,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   resetGame: () => {
     const { socket, roomId, game } = get();
     if (socket && socket.connected && roomId) {
+      captureEvent('game_reset_requested', { room_id: roomId });
       socket.emit('reset_game', { roomId });
     } else {
       const playerNames = game.getState().players.map((p) => p.name);
@@ -211,6 +226,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   leaveRoom: () => {
     const { socket, roomId } = get();
     if (socket && socket.connected && roomId) {
+      captureEvent('room_left', { room_id: roomId });
+      resetUser();
       socket.emit('leave_room', { roomId });
     }
   },
