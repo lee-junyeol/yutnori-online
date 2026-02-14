@@ -111,6 +111,16 @@ const isCurrentTurnSocket = (room: RoomData, socketId: string) => {
   return room.players[turnIndex]?.socketId === socketId;
 };
 
+const hasGameProgressed = (room: RoomData) => {
+  const state = room.game.getState();
+  if (state.currentTurnPlayerIndex !== 0) return true;
+  if (state.throwsRemaining !== 1) return true;
+  if (state.yutResults.length > 0) return true;
+  return state.players.some((player) =>
+    player.pieces.some((piece) => piece.currentNodeId !== 0 || piece.isFinished),
+  );
+};
+
 const clearSocketActiveThrows = (room: RoomData, socketId: string) => {
   Object.keys(room.activeThrows).forEach((throwId) => {
     if (room.activeThrows[throwId] === socketId) {
@@ -180,7 +190,16 @@ io.on('connection', (socket: Socket) => {
     }
     activeRoom.players.push({ socketId: socket.id, name: playerName });
 
-    if (activeRoom.game.getState().players.length === 0) {
+    const currentGamePlayerCount = activeRoom.game.getState().players.length;
+    if (currentGamePlayerCount === 0) {
+      const playerNames = activeRoom.players.map((p) => p.name);
+      activeRoom.game = new YutGame(playerNames);
+    } else if (currentGamePlayerCount !== activeRoom.players.length) {
+      if (hasGameProgressed(activeRoom)) {
+        activeRoom.players.pop();
+        socket.emit('join_error', '게임이 이미 진행 중입니다.');
+        return;
+      }
       const playerNames = activeRoom.players.map((p) => p.name);
       activeRoom.game = new YutGame(playerNames);
     }
