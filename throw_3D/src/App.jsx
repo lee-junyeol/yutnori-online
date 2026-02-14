@@ -11,14 +11,14 @@ const ENABLE_DEBUG_UI = true;
 // 윷 모양 (물리 충돌 감지용)
 // ⚠️ 무게 중심 조정: 각 shape의 position [x, y, z] 중 y 값을 변경하세요
 const YUT_SHAPES = [
-  { type: 'Box', args: [0.35, 0.1, 2.4], position: [0, -0.453, 0] },      // ← y: 박스 높이
-  { type: 'Sphere', args: [0.45], position: [0, -0.003, -2.3] },          // ← y: 구체 높이
-  { type: 'Sphere', args: [0.45], position: [0, -0.003, -1.4] },          // ← y: 구체 높이
-  { type: 'Sphere', args: [0.45], position: [0, -0.003, -0.7] },          // ← y: 구체 높이
-  { type: 'Sphere', args: [0.45], position: [0, -0.003, 0.0] },           // ← y: 구체 높이
-  { type: 'Sphere', args: [0.45], position: [0, -0.003, 0.7] },           // ← y: 구체 높이
-  { type: 'Sphere', args: [0.45], position: [0, -0.003, 1.4] },           // ← y: 구체 높이
-  { type: 'Sphere', args: [0.45], position: [0, -0.003, 2.3] },           // ← y: 구체 높이
+  { type: 'Box', args: [0.35, 0.1, 2.4], position: [0, -0.452, 0] },      // ← y: 박스 높이
+  { type: 'Sphere', args: [0.45], position: [0, -0.002, -2.3] },          // ← y: 구체 높이
+  { type: 'Sphere', args: [0.45], position: [0, -0.002, -1.4] },          // ← y: 구체 높이
+  { type: 'Sphere', args: [0.45], position: [0, -0.002, -0.7] },          // ← y: 구체 높이
+  { type: 'Sphere', args: [0.45], position: [0, -0.002, 0.0] },           // ← y: 구체 높이
+  { type: 'Sphere', args: [0.45], position: [0, -0.002, 0.7] },           // ← y: 구체 높이
+  { type: 'Sphere', args: [0.45], position: [0, -0.002, 1.4] },           // ← y: 구체 높이
+  { type: 'Sphere', args: [0.45], position: [0, -0.002, 2.3] },           // ← y: 구체 높이
 ];
 
 // ============================================================
@@ -102,17 +102,24 @@ const YutStick = ({ position, onUpdate, isThrowing, isBackDo = false }) => {
       onUpdate(prevState.current);
 
       api.wakeUp();
-      const randX = position[0] + (Math.random() - 0.5) * 0.5;
-      const randZ = position[2] + (Math.random() - 0.5) * 0.5;
-      api.position.set(randX, 3, randZ);
+      // 낙 확률 조절: 시작 위치 랜덤 범위 축소 (±0.25 → ±0.1)
+      const randX = position[0] + (Math.random() - 0.5) * 0.2;
+      const randZ = position[2] + (Math.random() - 0.5) * 0.2;
+      // 던지는 높이 조정 (2 → 3)
+      const throwHeight = 3;
+      api.position.set(randX, throwHeight, randZ);
       api.velocity.set(0, 0, 0);
       api.angularVelocity.set(0, 0, 0);
       api.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
 
-      const force = 35;
+      // 낙 확률 조절: 던지는 힘 감소 (35 → 22)
+      const force = 22;
+      // 낙 확률 조절: 수평 방향 랜덤 범위 대폭 축소 (±10% → ±0.5%)
+      const horizontalRandomness = 0.005; // 0.5%의 랜덤성만 적용
+      const positionOffset = 0.01; // 충격 위치 오프셋 축소 (0.2 → 0.01)
       api.applyImpulse(
-        [(Math.random() - 0.5) * force, force, (Math.random() - 0.5) * force],
-        [randX + 0.2, 3 - 0.5, randZ + 0.2]
+        [(Math.random() - 0.5) * force * horizontalRandomness, force, (Math.random() - 0.5) * force * horizontalRandomness],
+        [randX + positionOffset, throwHeight - 0.5, randZ + positionOffset]
       );
 
       // 최대 10초 후 무조건 결과 픽스
@@ -120,8 +127,9 @@ const YutStick = ({ position, onUpdate, isThrowing, isBackDo = false }) => {
         if (!isFinalized.current && ref.current) {
           isFinalized.current = true;
 
-          const { x, y, z } = ref.current.position;
-          const isNakPosition = Math.abs(x) >= 10.5 || Math.abs(z) >= 10.5 || y <= -0.5;
+          // 낙 판정: y 좌표만 사용 (보이지 않는 바닥에 떨어진 경우)
+          const { y } = ref.current.position;
+          const isNakPosition = y <= -0.5;
 
           let isFlatUp = false;
           if (!isNakPosition) {
@@ -165,8 +173,8 @@ const YutStick = ({ position, onUpdate, isThrowing, isBackDo = false }) => {
     const unsubscribe = api.position.subscribe(([x, y, z]) => {
       if (isThrowing || !ref.current || isFinalized.current) return;
 
-      // 낙 판별: 바닥 밖으로 떨어졌는지 체크
-      const isNakPosition = Math.abs(x) >= 10.5 || Math.abs(z) >= 10.5 || y <= -0.5;
+      // 낙 판정: y 좌표만 사용 (보이지 않는 바닥에 떨어진 경우)
+      const isNakPosition = y <= -0.5;
 
       // 시나리오 1: 낙 발생 → 즉시 픽스
       if (isNakPosition && !prevState.current.isNak) {
@@ -227,11 +235,11 @@ const YutStick = ({ position, onUpdate, isThrowing, isBackDo = false }) => {
   return (
     <group ref={ref}>
       {/* ⚠️ 무게 중심 조정: position=[x, y, z] 중 y 값을 변경하세요 */}
-      <mesh geometry={stlGeometry} scale={[0.045, 0.075, 0.045]} rotation={[0, Math.PI / 2, 0]} position={[0, -0.053, 0]} castShadow receiveShadow>
+      <mesh geometry={stlGeometry} scale={[0.045, 0.075, 0.045]} rotation={[0, Math.PI / 2, 0]} position={[0, -0.052, 0]} castShadow receiveShadow>
         <meshStandardMaterial color="#d2b48c" roughness={0.6} />
       </mesh>
       {isBackDo && (
-        <mesh position={[0, -0.513, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh position={[0, -0.512, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <circleGeometry args={[0.15, 16]} />
           <meshBasicMaterial color="black" side={THREE.DoubleSide} />
         </mesh>
@@ -254,10 +262,11 @@ const YutStick = ({ position, onUpdate, isThrowing, isBackDo = false }) => {
 // Floor - 메인 게임 바닥 (20x20)
 // ============================================================
 const Floor = () => {
-  const [ref] = useBox(() => ({ type: 'Static', position: [0, -2, 0], args: [20, 4, 20], material: { friction: 0.5, restitution: 0 } }));
+  // 낙 확률 감소: 바닥 크기 24x24 → 26x26
+  const [ref] = useBox(() => ({ type: 'Static', position: [0, -2, 0], args: [26, 4, 26], material: { friction: 0.85, restitution: 0 } }));
   return (
     <mesh ref={ref} receiveShadow>
-      <boxGeometry args={[20, 4, 20]} />
+      <boxGeometry args={[26, 4, 26]} />
       <meshStandardMaterial color="#1e293b" />
     </mesh>
   );
@@ -278,14 +287,14 @@ const CatchFloor = () => {
   return (
     <mesh position={[0, -20, 0]}>
       <boxGeometry args={[100, 2, 100]} />
-      <meshBasicMaterial color="red" wireframe opacity={0.3} />
+      <meshStandardMaterial color="#ff0000" transparent opacity={0.3} />
     </mesh>
   );
 };
 
 const Loader = () => {
   return <mesh><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="gray" /></mesh>;
-}
+};
 
 // ============================================================
 // YutGameScene - 메인 게임 컴포넌트
@@ -299,6 +308,7 @@ export default function YutGameScene() {
   const [stats, setStats] = useState({ backDo: 0, do: 0, gae: 0, geol: 0, yut: 0, mo: 0, nak: 0, total: 0 });
   const isProcessing = useRef(false);
   const maxSimulations = 1000;
+  const lastSimResults = useRef(null); // 마지막 시뮬레이션 결과 저장
 
   const handleThrow = () => {
     setSticks(Array(4).fill({ stopped: false, isNak: false, isFlatUp: false }));
@@ -355,8 +365,58 @@ export default function YutGameScene() {
   const startDebug = () => {
     setStats({ backDo: 0, do: 0, gae: 0, geol: 0, yut: 0, mo: 0, nak: 0, total: 0 });
     setSimCount(0);
+    lastSimResults.current = null; // 이전 결과 초기화
     setDebugMode(true);
     handleThrow();
+  };
+
+  // 시뮬레이션 결과 다운로드 함수
+  const downloadResults = () => {
+    if (!lastSimResults.current) return;
+
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, -5);
+    const results = lastSimResults.current;
+
+    const markdown = `# 윷놀이 시뮬레이션 결과
+
+**실행 시각**: ${new Date().toLocaleString('ko-KR')}
+**실행 횟수**: ${results.total}회
+
+## 결과 통계
+
+| 결과 | 횟수 | 확률 |
+|------|------|------|
+| 도 | ${results.do} | ${((results.do / results.total) * 100).toFixed(2)}% |
+| 개 | ${results.gae} | ${((results.gae / results.total) * 100).toFixed(2)}% |
+| 걸 | ${results.geol} | ${((results.geol / results.total) * 100).toFixed(2)}% |
+| 윷 | ${results.yut} | ${((results.yut / results.total) * 100).toFixed(2)}% |
+| 모 | ${results.mo} | ${((results.mo / results.total) * 100).toFixed(2)}% |
+| 빽도 | ${results.backDo} | ${((results.backDo / results.total) * 100).toFixed(2)}% |
+| 낙 | ${results.nak} | ${((results.nak / results.total) * 100).toFixed(2)}% |
+| **합계** | **${results.total}** | **100.00%** |
+
+## 목표 확률과 비교
+
+| 결과 | 목표 | 실제 | 차이 |
+|------|------|------|------|
+| 도 | 15% | ${((results.do / results.total) * 100).toFixed(2)}% | ${(((results.do / results.total) * 100) - 15).toFixed(2)}%p |
+| 개 | 31% | ${((results.gae / results.total) * 100).toFixed(2)}% | ${(((results.gae / results.total) * 100) - 31).toFixed(2)}%p |
+| 걸 | 34% | ${((results.geol / results.total) * 100).toFixed(2)}% | ${(((results.geol / results.total) * 100) - 34).toFixed(2)}%p |
+| 윷 | 12% | ${((results.yut / results.total) * 100).toFixed(2)}% | ${(((results.yut / results.total) * 100) - 12).toFixed(2)}%p |
+| 모 | 3% | ${((results.mo / results.total) * 100).toFixed(2)}% | ${(((results.mo / results.total) * 100) - 3).toFixed(2)}%p |
+| 빽도 | 5% | ${((results.backDo / results.total) * 100).toFixed(2)}% | ${(((results.backDo / results.total) * 100) - 5).toFixed(2)}%p |
+| 낙 | 1% | ${((results.nak / results.total) * 100).toFixed(2)}% | ${(((results.nak / results.total) * 100) - 1).toFixed(2)}%p |
+`;
+
+    const blob = new Blob([markdown], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `yut-simulation-${timestamp}.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   useEffect(() => {
@@ -370,8 +430,18 @@ export default function YutGameScene() {
       setStats(prev => ({ ...prev, [resultType]: prev[resultType] + 1, total: prev.total + 1 }));
       setSimCount(prev => {
         const next = prev + 1;
-        if (next < maxSimulations) setTimeout(() => handleThrow(), 50);
-        else setDebugMode(false);
+        if (next < maxSimulations) {
+          setTimeout(() => handleThrow(), 50);
+        } else {
+          setDebugMode(false);
+          // 시뮬레이션 완료 시 결과 저장
+          setTimeout(() => {
+            setStats(finalStats => {
+              lastSimResults.current = finalStats;
+              return finalStats;
+            });
+          }, 100);
+        }
         return next;
       });
     }
@@ -392,6 +462,11 @@ export default function YutGameScene() {
           <button onClick={debugMode ? () => setDebugMode(false) : startDebug} style={{ marginTop: 5, padding: '5px 10px', background: debugMode ? 'red' : 'lime' }}>
             {debugMode ? "⏹ 중지" : "▶️ 1000회 실행"}
           </button>
+          {lastSimResults.current && (
+            <button onClick={downloadResults} style={{ marginTop: 5, marginLeft: 5, padding: '5px 10px', background: '#4a9eff' }}>
+              💾 결과 다운로드
+            </button>
+          )}
         </div>
       )}
 
@@ -401,14 +476,16 @@ export default function YutGameScene() {
         <pointLight position={[-10, 5, -10]} intensity={0.5} color="#ffd700" />
         <OrbitControls />
         <Suspense fallback={<Loader />}>
-          <Physics gravity={[0, -30, 0]} step={1 / 120}>
+          {/* 낙 확률 조절: 중력 감소 (-30 → -28) */}
+          <Physics gravity={[0, -28, 0]} step={1 / 120}>
             <Floor />
             <CatchFloor />
 
-            <YutStick position={[-1.5, 5, 0]} isThrowing={isThrowing} onUpdate={(s) => updateStick(0, s)} />
-            <YutStick position={[-0.5, 5, 0]} isThrowing={isThrowing} onUpdate={(s) => updateStick(1, s)} />
-            <YutStick position={[0.5, 5, 0]} isThrowing={isThrowing} onUpdate={(s) => updateStick(2, s)} />
-            <YutStick position={[1.5, 5, 0]} isThrowing={isThrowing} onUpdate={(s) => updateStick(3, s)} isBackDo={true} />
+            {/* 낙 확률 조절: 윷가락 초기 간격 축소 (1.5간격 → 0.8간격) */}
+            <YutStick position={[-1.2, 5, 0]} isThrowing={isThrowing} onUpdate={(s) => updateStick(0, s)} />
+            <YutStick position={[-0.4, 5, 0]} isThrowing={isThrowing} onUpdate={(s) => updateStick(1, s)} />
+            <YutStick position={[0.4, 5, 0]} isThrowing={isThrowing} onUpdate={(s) => updateStick(2, s)} />
+            <YutStick position={[1.2, 5, 0]} isThrowing={isThrowing} onUpdate={(s) => updateStick(3, s)} isBackDo={true} />
           </Physics>
         </Suspense>
       </Canvas>

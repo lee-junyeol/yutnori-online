@@ -2,122 +2,216 @@ import { create } from 'zustand';
 import { YutGame } from '../logic/game';
 import { YutResult, type GameState } from '../logic/types';
 import { io, Socket } from 'socket.io-client';
+import type { ThrowLaunchConfig, ThrowStateFrame } from '../types/throw';
+
+type ThrowStats = {
+  total: number;
+  counts: Record<string, number>;
+};
+
+const EMPTY_THROW_STATS: ThrowStats = {
+  total: 0,
+  counts: {
+    '-1': 0,
+    '0': 0,
+    '1': 0,
+    '2': 0,
+    '3': 0,
+    '4': 0,
+    '5': 0,
+  },
+};
 
 interface GameStore {
-    game: YutGame;
-    gameState: GameState;
-    socket: Socket | null;
-    roomId: string | null;
-    playerName: string | null;
-    lastThrow: { result: YutResult; timestamp: number } | null;
+  game: YutGame;
+  gameState: GameState;
+  socket: Socket | null;
+  roomId: string | null;
+  playerName: string | null;
+  isSocketConnected: boolean;
+  joinError: string | null;
+  lastThrow: { result: YutResult; timestamp: number; playerIndex: number; throwId: string; finalFrame?: ThrowStateFrame } | null;
+  incomingThrow: { throwId: string; playerIndex: number; launchConfig: ThrowLaunchConfig; timestamp: number } | null;
+  throwStats: ThrowStats;
 
-    // Actions
-    connectToServer: () => void;
-    joinRoom: (roomId: string, playerName: string) => void;
+  connectToServer: () => void;
+  joinRoom: (roomId: string, playerName: string) => void;
+  clearJoinError: () => void;
 
-    // Local Actions (Legacy/Offline)
-    initGame: (playerNames: string[]) => void;
+  initGame: (playerNames: string[]) => void;
 
-    // Network Actions
-    throwYut: () => void;
-    movePiece: (playerIndex: number, pieceIndex: number, yutResultIndex: number) => void;
-    resetGame: () => void;
+  startThrow: (throwId: string, launchConfig: ThrowLaunchConfig) => void;
+  submitThrowResult: (result: YutResult, throwId: string, finalFrame?: ThrowStateFrame) => void;
+  movePiece: (playerIndex: number, pieceIndex: number, yutResultIndex: number) => void;
+  resetGame: () => void;
+  leaveRoom: () => void;
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
-    game: new YutGame(['Player 1', 'Player 2']),
-    gameState: new YutGame(['Player 1', 'Player 2']).getState(),
-    socket: null,
-    roomId: null,
-    playerName: null,
-    lastThrow: null,
+  game: new YutGame([]),
+  gameState: new YutGame([]).getState(),
+  socket: null,
+  roomId: null,
+  playerName: null,
+  isSocketConnected: false,
+  joinError: null,
+  lastThrow: null,
+  incomingThrow: null,
+  throwStats: EMPTY_THROW_STATS,
 
-    connectToServer: () => {
-        if (get().socket) return;
+  connectToServer: () => {
+    if (get().socket) return;
 
-        // Vite 환경변수를 활용한 자동 전환
-        const isProd = import.meta.env.PROD; // 배포 모드면 true
+    const isProd = import.meta.env.PROD;
+    const SERVER_URL = isProd ? undefined : 'http://localhost:3001';
 
-        // 배포 시 undefined를 넘기면 자동으로 현재 도메인(window.location)을 사용합니다.
-        // 개발 시에는 명시적으로 로컬 서버 주소를 사용합니다.
-        const SERVER_URL = isProd ? undefined : 'http://localhost:3001';
+    const socket = io(SERVER_URL, {
+      path: '/socket.io/',
+      transports: ['websocket', 'polling'],
+      withCredentials: true,
+    });
 
-        const socket = io(SERVER_URL, {
-            path: '/socket.io/', // 중요: Nginx 설정과 맞춰줍니다.
-            transports: ['websocket', 'polling'], // 연결 방식 지정
-            withCredentials: true,
-        });
+    socket.on('connect', () => {
+      socket.emit('request_global_stats');
+      set({ isSocketConnected: true });
+    });
 
-        socket.on('connect', () => {
-            console.log('Connected to server');
-        });
+    socket.on('disconnect', () => {
+      set({ isSocketConnected: false });
+    });
 
-        socket.on('game_state_update', (newState: GameState) => {
-            // Update local state from server
-            set({ gameState: newState });
-        });
+    socket.on('game_state_update', (newState: GameState) => {
+      set({ gameState: newState });
+    });
 
-        socket.on('throw_result', (result: YutResult) => {
-            // Update lastThrow to trigger animation in UI
-            console.log('Received throw_result:', result);
-            set({ lastThrow: { result, timestamp: Date.now() } });
-        });
+    socket.on('join_error', (message: string) => {
+      set({ joinError: message });
+    });
+    socket.on('join_success', ({ roomId, playerName }: { roomId: string; playerName: string }) => {
+      set({ roomId, playerName, joinError: null });
+    });
 
-        set({ socket });
-    },
+    socket.on('throw_started', (payload: { throwId: string; playerIndex: number; launchConfig: ThrowLaunchConfig }) => {
+      set({
+        incomingThrow: {
+          ...payload,
+          timestamp: Date.now(),
+        },
+      });
+    });
 
-    joinRoom: (roomId, playerName) => {
-        const { socket } = get();
-        if (!socket) return;
+    socket.on('throw_result', (payload: { throwId: string; result: YutResult; playerIndex: number; finalFrame?: ThrowStateFrame }) => {
+      set({
+        lastThrow: { ...payload, timestamp: Date.now() },
+        incomingThrow: null,
+      });
+    });
 
+    socket.on('global_stats_update', (stats: ThrowStats) => {
+      set({
+        throwStats: {
+          total: Number(stats.total ?? 0),
+          counts: {
+            '-1': Number(stats.counts?.['-1'] ?? 0),
+            '0': Number(stats.counts?.['0'] ?? 0),
+            '1': Number(stats.counts?.['1'] ?? 0),
+            '2': Number(stats.counts?.['2'] ?? 0),
+            '3': Number(stats.counts?.['3'] ?? 0),
+            '4': Number(stats.counts?.['4'] ?? 0),
+            '5': Number(stats.counts?.['5'] ?? 0),
+          },
+        },
+      });
+    });
+
+    set({ socket, isSocketConnected: socket.connected });
+  },
+
+  joinRoom: (roomId, playerName) => {
+    const { socket } = get();
+    if (socket) {
+      if (socket.connected) {
         socket.emit('join_room', { roomId, playerName });
-        set({ roomId, playerName });
-    },
+      } else {
+        socket.once('connect', () => {
+          socket.emit('join_room', { roomId, playerName });
+        });
+      }
 
-    initGame: (playerNames) => {
-        const newGame = new YutGame(playerNames);
-        set({ game: newGame, gameState: newGame.getState() });
-    },
+      set({ joinError: null });
+      return;
+    }
 
-    throwYut: () => {
-        const { socket, roomId, game } = get();
-        if (socket && roomId) {
-            socket.emit('throw_yut', { roomId });
-        } else {
-            // Offline fallback
-            try {
-                const result = game.throwYut();
-                set({
-                    gameState: { ...game.getState() },
-                    lastThrow: { result, timestamp: Date.now() }
-                });
-            } catch (e) {
-                console.error(e);
-            }
-        }
-    },
+    const localPlayers = [playerName, 'Guest'];
+    const newGame = new YutGame(localPlayers);
+    set({
+      game: newGame,
+      gameState: newGame.getState(),
+      roomId,
+      playerName,
+      joinError: null,
+    });
+  },
 
-    movePiece: (playerIndex, pieceIndex, yutResultIndex) => {
-        const { socket, roomId, game } = get();
-        if (socket && roomId) {
-            socket.emit('move_piece', { roomId, playerIndex, pieceIndex, yutResultIndex });
-        } else {
-            // Offline fallback
-            const success = game.movePiece(playerIndex, pieceIndex, yutResultIndex);
-            if (success) {
-                set({ gameState: { ...game.getState() } });
-            }
-        }
-    },
+  clearJoinError: () => set({ joinError: null }),
 
-    resetGame: () => {
-        const { socket, roomId, game } = get();
-        if (socket && roomId) {
-            socket.emit('reset_game', { roomId });
-        } else {
-            const playerNames = game.getState().players.map(p => p.name);
-            const newGame = new YutGame(playerNames);
-            set({ game: newGame, gameState: newGame.getState() });
-        }
-    },
+  initGame: (playerNames) => {
+    const newGame = new YutGame(playerNames);
+    set({ game: newGame, gameState: newGame.getState() });
+  },
+
+  startThrow: (throwId, launchConfig) => {
+    const { socket, roomId } = get();
+    if (socket && socket.connected && roomId) {
+      socket.emit('start_throw', { roomId, throwId, launchConfig });
+    }
+  },
+
+  submitThrowResult: (result, throwId, finalFrame) => {
+    const { socket, roomId, game } = get();
+    if (socket && socket.connected && roomId) {
+      socket.emit('submit_throw_result', { roomId, result, throwId, finalFrame });
+    } else {
+      try {
+        const playerIndex = game.getState().currentTurnPlayerIndex;
+        game.applyThrowResult(result);
+        set({
+          gameState: { ...game.getState() },
+          lastThrow: { result, timestamp: Date.now(), playerIndex, throwId, finalFrame },
+        });
+      } catch (e) {
+        console.error(e);
+      }
+    }
+  },
+
+  movePiece: (playerIndex, pieceIndex, yutResultIndex) => {
+    const { socket, roomId, game } = get();
+    if (socket && socket.connected && roomId) {
+      socket.emit('move_piece', { roomId, playerIndex, pieceIndex, yutResultIndex });
+    } else {
+      const success = game.movePiece(playerIndex, pieceIndex, yutResultIndex);
+      if (success) {
+        set({ gameState: { ...game.getState() } });
+      }
+    }
+  },
+
+  resetGame: () => {
+    const { socket, roomId, game } = get();
+    if (socket && socket.connected && roomId) {
+      socket.emit('reset_game', { roomId });
+    } else {
+      const playerNames = game.getState().players.map((p) => p.name);
+      const newGame = new YutGame(playerNames);
+      set({ game: newGame, gameState: newGame.getState() });
+    }
+  },
+
+  leaveRoom: () => {
+    const { socket, roomId } = get();
+    if (socket && socket.connected && roomId) {
+      socket.emit('leave_room', { roomId });
+    }
+  },
 }));

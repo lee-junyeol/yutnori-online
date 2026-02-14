@@ -7,7 +7,15 @@ const runTests = () => {
 
     // 1. Probability Test
     console.log('\n1. Testing Yut Probabilities (10000 rolls)...');
-    const counts = { [YutResult.DO]: 0, [YutResult.GAE]: 0, [YutResult.GEOL]: 0, [YutResult.YUT]: 0, [YutResult.MO]: 0, [YutResult.BACK_DO]: 0 };
+    const counts = {
+        [YutResult.NAK]: 0,
+        [YutResult.DO]: 0,
+        [YutResult.GAE]: 0,
+        [YutResult.GEOL]: 0,
+        [YutResult.YUT]: 0,
+        [YutResult.MO]: 0,
+        [YutResult.BACK_DO]: 0
+    };
     for (let i = 0; i < 10000; i++) {
         counts[rollYut()]++;
     }

@@ -1,14 +1,50 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Share2, Sun, Moon, Eye, EyeOff } from 'react-feather';
 import { GameBoard } from './components/ui/GameBoard';
 import { GameControls } from './components/ui/GameControls';
 import { PlayerInfo } from './components/ui/PlayerInfo';
 import { Lobby } from './components/ui/Lobby';
 import { useGameStore } from './store/gameStore';
+import { Button } from './components/shadcn/ui/button';
+import { Card } from './components/shadcn/ui/card';
+import { useI18n } from './i18n';
 
-import { Sun, Moon, Eye, EyeOff, Share2 } from 'react-feather';
+const BoardFrame: React.FC<{ children: React.ReactNode; minSize?: number }> = ({ children, minSize = 200 }) => {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState(minSize);
+
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+
+    const update = () => {
+      const next = Math.max(minSize, Math.floor(Math.min(host.clientWidth, host.clientHeight)));
+      setSize(next);
+    };
+
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(host);
+    window.addEventListener('resize', update);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', update);
+    };
+  }, [minSize]);
+
+  return (
+    <div ref={hostRef} className="grid h-full w-full place-items-center overflow-visible">
+      <div className="shrink-0" style={{ width: `${size}px`, height: `${size}px` }}>
+        {children}
+      </div>
+    </div>
+  );
+};
 
 function App() {
-  const { roomId } = useGameStore();
+  const { roomId, leaveRoom } = useGameStore();
+  const { locale, toggleLocale, m } = useI18n();
 
   const [isDarkMode, setIsDarkMode] = React.useState(() => {
     if (typeof window !== 'undefined') {
@@ -19,9 +55,13 @@ function App() {
 
   const [showNodeNumbers, setShowNodeNumbers] = React.useState(false);
   const [showCopied, setShowCopied] = React.useState(false);
+  const [isDesktopLayout, setIsDesktopLayout] = React.useState(() => window.innerWidth >= 1024);
 
   const handleShare = () => {
-    if (!roomId) return;
+    if (!roomId) {
+      return;
+    }
+
     const url = new URL(window.location.href);
     url.searchParams.set('room', roomId);
     const shareUrl = url.toString();
@@ -31,10 +71,10 @@ function App() {
         setShowCopied(true);
         setTimeout(() => setShowCopied(false), 2000);
       }).catch(() => {
-        prompt("Copy this link:", shareUrl);
+        prompt('Copy this link:', shareUrl);
       });
     } else {
-      prompt("Copy this link:", shareUrl);
+      prompt('Copy this link:', shareUrl);
     }
   };
 
@@ -42,10 +82,10 @@ function App() {
     const metaThemeColor = document.querySelector("meta[name='theme-color']");
     if (isDarkMode) {
       document.documentElement.classList.add('dark');
-      metaThemeColor?.setAttribute("content", "#111827");
+      metaThemeColor?.setAttribute('content', '#111827');
     } else {
       document.documentElement.classList.remove('dark');
-      metaThemeColor?.setAttribute("content", "#f9fafb");
+      metaThemeColor?.setAttribute('content', '#f9fafb');
     }
   }, [isDarkMode]);
 
@@ -56,120 +96,199 @@ function App() {
     return () => mediaQuery.removeEventListener('change', handleChange);
   }, []);
 
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1024px)');
+    const handler = (event: MediaQueryListEvent) => {
+      setIsDesktopLayout(event.matches);
+    };
+    setIsDesktopLayout(media.matches);
+    media.addEventListener('change', handler);
+    return () => media.removeEventListener('change', handler);
+  }, []);
+
+  useEffect(() => {
+    const handleLeave = () => {
+      leaveRoom();
+    };
+    window.addEventListener('beforeunload', handleLeave);
+    window.addEventListener('pagehide', handleLeave);
+    return () => {
+      window.removeEventListener('beforeunload', handleLeave);
+      window.removeEventListener('pagehide', handleLeave);
+    };
+  }, [leaveRoom]);
+
   return (
-    // [Layout Fix 1] fixed inset-0로 화면 고정, overflow-hidden으로 스크롤 원천 차단
-    <div className="fixed inset-0 w-full bg-gray-50 dark:bg-gray-900 transition-colors duration-300 overflow-hidden flex flex-col">
-
-      {/* Safe Area Wrapper */}
-      <div className="flex-1 flex flex-col w-full h-full pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
-
-        {/* Top Right Controls (Absolute) - z-50 to stay on top */}
-        <div className="absolute top-[calc(1rem+env(safe-area-inset-top))] right-[calc(1rem+env(safe-area-inset-right))] flex gap-2 z-50">
+    <div className="fixed inset-0 flex w-full flex-col overflow-hidden bg-slate-100 transition-colors duration-300 dark:bg-slate-950">
+      <div className="flex h-full w-full flex-1 flex-col pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)]">
+        {!roomId && (
+        <div className="absolute right-[calc(0.75rem+env(safe-area-inset-right))] top-[calc(0.75rem+env(safe-area-inset-top))] z-50 hidden gap-2 lg:flex">
           {roomId && (
-            <button
-              onClick={handleShare}
-              className="p-2 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
-              title="Copy Invite Link"
-            >
-              <Share2 size={20} />
-            </button>
+            <Button onClick={handleShare} variant="secondary" size="icon" title={m.app.copyInviteLink} className="rounded-full">
+              <Share2 size={16} />
+            </Button>
           )}
+
           {roomId && (
-            <button
+            <Button
               onClick={() => setShowNodeNumbers(!showNodeNumbers)}
-              className="p-2 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
+              variant="secondary"
+              size="icon"
+              className="rounded-full"
+              title={showNodeNumbers ? m.app.hideNodeLabels : m.app.showNodeLabels}
             >
-              {showNodeNumbers ? <EyeOff size={20} /> : <Eye size={20} />}
-            </button>
+              {showNodeNumbers ? <EyeOff size={16} /> : <Eye size={16} />}
+            </Button>
           )}
-          <button
-            onClick={() => setIsDarkMode(!isDarkMode)}
-            className="p-2 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
-          >
-            {isDarkMode ? <Sun size={20} /> : <Moon size={20} />}
-          </button>
+
+          <Button onClick={() => setIsDarkMode(!isDarkMode)} variant="secondary" size="icon" className="rounded-full">
+            {isDarkMode ? <Sun size={16} /> : <Moon size={16} />}
+          </Button>
+
           {showCopied && (
-            <div className="absolute top-12 right-0 bg-black/70 text-white text-xs px-2 py-1 rounded whitespace-nowrap">
-              Link copied!
+            <div className="absolute right-0 top-12 rounded bg-black/70 px-2 py-1 text-xs text-white">
+              {m.app.linkCopied}
             </div>
           )}
+          <Button onClick={toggleLocale} variant="secondary" size="icon" className="rounded-full" title={m.app.toggleLocale}>
+            {locale === 'en' ? 'KO' : 'EN'}
+          </Button>
         </div>
+        )}
 
-        {/* Main Layout Area */}
-        {/* [Layout Fix 2] flex-col로 수직 정렬, h-full 대신 flex-1로 공간 채움 */}
-        <div className="flex-1 flex flex-col w-full min-h-0 relative">
-
+        <div className="relative flex min-h-0 w-full flex-1 flex-col">
           {!roomId ? (
-            <div className="flex-1 flex items-center justify-center w-full p-4">
-              <Lobby />
+            <div className="flex w-full flex-1 flex-col p-4 lg:items-center lg:justify-center">
+              <div className="mb-3 flex flex-none items-center justify-end gap-2 lg:hidden">
+                <Button onClick={() => setIsDarkMode(!isDarkMode)} variant="secondary" size="icon" className="h-8 w-8 rounded-full">
+                  {isDarkMode ? <Sun size={14} /> : <Moon size={14} />}
+                </Button>
+                <Button onClick={toggleLocale} variant="secondary" size="icon" className="h-8 w-8 rounded-full text-[11px]" title={m.app.toggleLocale}>
+                  {locale === 'en' ? 'KO' : 'EN'}
+                </Button>
+              </div>
+              <div className="flex w-full flex-1 items-center justify-center">
+                <Lobby />
+              </div>
             </div>
           ) : (
-            // Game Room Layout
-            // p-4를 유지하되, 내부 요소들이 넘치지 않도록 gap 조절
-            <div className="flex flex-col w-full h-full max-w-6xl mx-auto p-4 gap-4">
+            <div className="mx-auto flex h-full w-full max-w-7xl flex-col gap-4 p-4">
+              {!isDesktopLayout && (
+              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+                <Card className="flex-none border-slate-200 bg-white/90 p-[10px] dark:border-slate-700 dark:bg-slate-900/80">
+                  <div className="flex items-center justify-between gap-2">
+                    <h1 className="truncate text-base font-bold text-slate-900 dark:text-slate-100">
+                      {`방: ${roomId}`}
+                    </h1>
+                    <div className="flex items-center gap-1.5">
+                      {roomId && (
+                      <Button onClick={handleShare} variant="secondary" size="icon" title={m.app.copyInviteLink} className="h-8 w-8 rounded-full">
+                        <Share2 size={14} />
+                      </Button>
+                    )}
+                      {roomId && (
+                        <Button
+                          onClick={() => setShowNodeNumbers(!showNodeNumbers)}
+                          variant="secondary"
+                          size="icon"
+                          className="h-8 w-8 rounded-full"
+                          title={showNodeNumbers ? m.app.hideNodeLabels : m.app.showNodeLabels}
+                        >
+                          {showNodeNumbers ? <EyeOff size={14} /> : <Eye size={14} />}
+                        </Button>
+                      )}
+                      <Button onClick={() => setIsDarkMode(!isDarkMode)} variant="secondary" size="icon" className="h-8 w-8 rounded-full">
+                        {isDarkMode ? <Sun size={14} /> : <Moon size={14} />}
+                      </Button>
+                      <Button onClick={toggleLocale} variant="secondary" size="icon" className="h-8 w-8 rounded-full text-[11px]" title={m.app.toggleLocale}>
+                        {locale === 'en' ? 'KO' : 'EN'}
+                      </Button>
+                    </div>
+                  </div>
+                  {showCopied && (
+                    <div className="pt-2 text-right">
+                      <span className="rounded bg-black/70 px-2 py-1 text-xs text-white">{m.app.linkCopied}</span>
+                    </div>
+                  )}
+                </Card>
 
-              {/* Header */}
-              <div className="flex justify-center items-center flex-none min-h-[40px] z-10 pt-2 lg:pt-0">
-                <h1 className="text-xl lg:text-3xl font-bold text-gray-800 dark:text-white truncate">
-                  Yutnori (Room: {roomId})
-                </h1>
-              </div>
+                <Card className="min-h-0 flex-1 border-slate-200 bg-white/80 p-5 dark:border-slate-700 dark:bg-slate-900/70">
+                  <BoardFrame>
+                    <div className="aspect-square h-full w-full">
+                      <GameBoard showNodeNumbers={showNodeNumbers} />
+                    </div>
+                  </BoardFrame>
+                </Card>
 
-              {/* ---------------- MOBILE LAYOUT (Default) ---------------- */}
-              <div className="lg:hidden flex-1 flex flex-col min-h-0 gap-4">
+                <div className="grid flex-none grid-cols-2 gap-3">
+                  <div className="h-[240px] min-h-0 overflow-hidden">
+                    <GameControls showDebugVisuals={showNodeNumbers} />
+                  </div>
 
-                {/* 2. Game Board (Flexible) */}
-                {/* flex-1 min-h-0: The only element that shrinks */}
-                <div className="flex-1 min-h-0 w-full flex items-center justify-center">
-                  <div className="w-full h-full max-h-full aspect-square object-contain">
-                    <GameBoard showNodeNumbers={showNodeNumbers} />
+                  <Card className="h-[240px] border-slate-200 bg-white/80 p-[10px] dark:border-slate-700 dark:bg-slate-900/70">
+                    <div className="h-full min-h-0 overflow-hidden">
+                      <PlayerInfo />
+                    </div>
+                  </Card>
+                </div>
+                </div>
+              )}
+
+              {isDesktopLayout && (
+                <Card className="flex min-h-[64px] flex-none items-center justify-between border-slate-200 bg-white/90 px-4 py-2 dark:border-slate-700 dark:bg-slate-900/80">
+                  <h1 className="truncate text-2xl font-bold text-slate-900 dark:text-slate-100">
+                    {m.app.roomTitle(roomId)}
+                  </h1>
+                  <div className="flex items-center gap-2">
+                    {roomId && (
+                      <Button onClick={handleShare} variant="secondary" size="icon" title={m.app.copyInviteLink} className="rounded-full">
+                        <Share2 size={16} />
+                      </Button>
+                    )}
+                    {roomId && (
+                      <Button
+                        onClick={() => setShowNodeNumbers(!showNodeNumbers)}
+                        variant="secondary"
+                        size="icon"
+                        className="rounded-full"
+                        title={showNodeNumbers ? m.app.hideNodeLabels : m.app.showNodeLabels}
+                      >
+                        {showNodeNumbers ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </Button>
+                    )}
+                    <Button onClick={() => setIsDarkMode(!isDarkMode)} variant="secondary" size="icon" className="rounded-full">
+                      {isDarkMode ? <Sun size={16} /> : <Moon size={16} />}
+                    </Button>
+                    <Button onClick={toggleLocale} variant="secondary" size="icon" className="rounded-full" title={m.app.toggleLocale}>
+                      {locale === 'en' ? 'KO' : 'EN'}
+                    </Button>
+                  </div>
+                </Card>
+              )}
+
+              {isDesktopLayout && (
+                <div className="grid min-h-0 flex-1 gap-3 grid-cols-[minmax(400px,1fr)_minmax(360px,0.95fr)]">
+                  <Card className="flex min-h-0 items-center justify-center border-slate-200 bg-white/80 p-[10px] dark:border-slate-700 dark:bg-slate-900/70">
+                    <BoardFrame minSize={400}>
+                      <div className="aspect-square h-full w-full">
+                        <GameBoard showNodeNumbers={showNodeNumbers} />
+                      </div>
+                    </BoardFrame>
+                  </Card>
+
+                  <div className="grid min-h-0 h-full grid-rows-[minmax(0,2fr)_minmax(0,1fr)] gap-3">
+                    <div className="min-h-0">
+                      <GameControls showDebugVisuals={showNodeNumbers} />
+                    </div>
+
+                    <Card className="flex min-h-0 border-slate-200 bg-white/80 p-[10px] dark:border-slate-700 dark:bg-slate-900/70">
+                      <div className="h-full w-full">
+                        <PlayerInfo />
+                      </div>
+                    </Card>
                   </div>
                 </div>
-
-                {/* 3. Controls (Fixed Height / Natural) */}
-                <div className="flex-none z-10">
-                  <div className="bg-white/50 dark:bg-black/20 rounded-lg p-1 backdrop-blur-sm">
-                    <GameControls />
-                  </div>
-                </div>
-
-                {/* 4. Player Info (Fixed Height / Natural) */}
-                <div className="flex-none z-10 pb-[env(safe-area-inset-bottom)]">
-                  <div className="bg-white/50 dark:bg-black/20 rounded-lg p-1 backdrop-blur-sm">
-                    <PlayerInfo />
-                  </div>
-                </div>
-              </div>
-
-              {/* ---------------- DESKTOP LAYOUT (lg:flex) ---------------- */}
-              <div className="hidden lg:flex flex-1 min-h-0 gap-6 w-full items-stretch">
-
-                {/* 2. Game Board (Flexible) */}
-                {/* 중앙 배치 및 자동 크기 조절 */}
-                <div className="flex-1 min-h-0 flex items-center justify-center">
-                  <div className="h-full w-full aspect-square max-h-full object-contain">
-                    <GameBoard showNodeNumbers={showNodeNumbers} />
-                  </div>
-                </div>
-
-                {/* 3. Sidebar (Controls + Info) */}
-                {/* Width 고정, 높이는 부모(flex-1)를 따름 */}
-                <div className="w-96 flex-none flex flex-col gap-4 h-full">
-
-                  {/* Game Controls Area */}
-                  {/* [Request] 'moves: none' 영역의 높이 확보를 위해 min-h 설정 */}
-                  <div className="flex-none bg-white/50 dark:bg-black/20 rounded-xl p-4 backdrop-blur-sm shadow-sm min-h-[200px]">
-                    <GameControls />
-                  </div>
-
-                  {/* Player Info Area */}
-                  {/* 남는 세로 공간 차지 */}
-                  <div className="flex-1 min-h-[200px] bg-white/50 dark:bg-black/20 rounded-xl p-4 backdrop-blur-sm shadow-sm overflow-y-auto">
-                    <PlayerInfo />
-                  </div>
-                </div>
-              </div>
-
+              )}
             </div>
           )}
         </div>

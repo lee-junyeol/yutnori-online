@@ -1,120 +1,180 @@
 import React, { useState } from 'react';
+import { BarChart2, RefreshCw, Share2 } from 'react-feather';
 import { useGameStore } from '../../store/gameStore';
-import { RefreshCw, Share2 } from 'react-feather';
+import { Button } from '../shadcn/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../shadcn/ui/card';
+import { Input } from '../shadcn/ui/input';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogOverlay, DialogTitle } from '../shadcn/ui/dialog';
+import { useI18n } from '../../i18n';
 
 export const Lobby: React.FC = () => {
-    const { joinRoom, connectToServer } = useGameStore();
-    const [roomId, setRoomId] = useState('');
-    const [playerName, setPlayerName] = useState('');
-    const [showCopied, setShowCopied] = useState(false);
+  const { joinRoom, connectToServer, joinError, clearJoinError, throwStats } = useGameStore();
+  const { m } = useI18n();
+  const [roomId, setRoomId] = useState('');
+  const [playerName, setPlayerName] = useState('');
+  const [showCopied, setShowCopied] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
 
-    // Auto-connect on mount (or could be manual)
-    React.useEffect(() => {
-        connectToServer();
+  const statOrder: Array<-1 | 0 | 1 | 2 | 3 | 4 | 5> = [1, 2, 3, 4, 5, -1, 0];
+  const expectedRatio: Record<string, string> = {
+    '1': '14.94%',
+    '2': '30.88%',
+    '3': '33.86%',
+    '4': '11.95%',
+    '5': '2.99%',
+    '-1': '4.98%',
+    '0': '0.4%',
+  };
+  const toPercent = (count: number) => {
+    if (throwStats.total === 0) return '0.0%';
+    return `${((count / throwStats.total) * 100).toFixed(1)}%`;
+  };
 
-        // Check for room ID in URL
-        const params = new URLSearchParams(window.location.search);
-        const roomParam = params.get('room');
-        if (roomParam) {
-            setRoomId(roomParam);
-        }
-    }, [connectToServer]);
+  React.useEffect(() => {
+    connectToServer();
 
-    const generateRandomRoomId = () => {
-        const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-        let result = '';
-        for (let i = 0; i < 12; i++) {
-            result += chars.charAt(Math.floor(Math.random() * chars.length));
-        }
-        setRoomId(result);
-    };
+    const params = new URLSearchParams(window.location.search);
+    const roomParam = params.get('room');
+    if (roomParam) {
+      setRoomId(roomParam);
+    }
+  }, [connectToServer]);
 
-    const handleShare = () => {
-        if (!roomId) return;
-        const url = new URL(window.location.href);
-        url.searchParams.set('room', roomId);
-        const shareUrl = url.toString();
+  const generateRandomRoomId = () => {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    let result = '';
+    for (let i = 0; i < 12; i += 1) {
+      result += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    setRoomId(result);
+  };
 
-        if (navigator.clipboard && window.isSecureContext) {
-            navigator.clipboard.writeText(shareUrl).then(() => {
-                setShowCopied(true);
-                setTimeout(() => setShowCopied(false), 2000);
-            }).catch(() => {
-                prompt("Copy this link:", shareUrl);
-            });
-        } else {
-            prompt("Copy this link:", shareUrl);
-        }
-    };
+  const handleShare = () => {
+    if (!roomId) {
+      return;
+    }
 
-    const handleJoin = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (roomId && playerName) {
-            joinRoom(roomId, playerName);
-        }
-    };
+    const url = new URL(window.location.href);
+    url.searchParams.set('room', roomId);
+    const shareUrl = url.toString();
 
-    return (
-        <div className="w-full flex justify-center">
-            <div className="bg-white dark:bg-gray-800 p-8 rounded-lg shadow-lg w-full max-w-md transition-colors duration-300">
-                <h1 className="text-3xl font-bold text-center mb-6 text-amber-800 dark:text-amber-500">Yutnori Online</h1>
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(shareUrl).then(() => {
+        setShowCopied(true);
+        setTimeout(() => setShowCopied(false), 2000);
+      }).catch(() => {
+        prompt('Copy this link:', shareUrl);
+      });
+    } else {
+      prompt('Copy this link:', shareUrl);
+    }
+  };
 
-                <form onSubmit={handleJoin} className="flex flex-col gap-4">
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Room ID</label>
-                        <div className="relative">
-                            <input
-                                type="text"
-                                value={roomId}
-                                onChange={(e) => setRoomId(e.target.value)}
-                                className="w-full px-4 py-2 pr-20 border rounded focus:ring-2 focus:ring-amber-500 outline-none dark:bg-gray-700 dark:border-gray-600 dark:text-white transition-colors"
-                                placeholder="Enter Room Name"
-                                required
-                            />
-                            <div className="absolute right-2 top-1/2 transform -translate-y-1/2 flex gap-1">
-                                <button
-                                    type="button"
-                                    onClick={generateRandomRoomId}
-                                    className="p-1 text-gray-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
-                                    title="Generate Random Room ID"
-                                >
-                                    <RefreshCw size={18} />
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={handleShare}
-                                    className="p-1 text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-                                    title="Copy Invite Link"
-                                >
-                                    <Share2 size={18} />
-                                </button>
-                            </div>
-                        </div>
-                        {showCopied && (
-                            <p className="text-xs text-green-600 dark:text-green-400 mt-1 text-right">Link copied!</p>
-                        )}
-                    </div>
+  const handleJoin = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (roomId && playerName) {
+      joinRoom(roomId, playerName);
+    }
+  };
 
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Player Name</label>
-                        <input
-                            type="text"
-                            value={playerName}
-                            onChange={(e) => setPlayerName(e.target.value)}
-                            className="w-full px-4 py-2 border rounded focus:ring-2 focus:ring-amber-500 outline-none dark:bg-gray-700 dark:border-gray-600 dark:text-white transition-colors"
-                            placeholder="Your Name"
-                            required
-                        />
-                    </div>
+  return (
+    <div className="flex w-full justify-center">
+      <Card className="w-full max-w-md border-slate-200 bg-white/95 shadow-lg dark:border-slate-700 dark:bg-slate-900/90">
+        <CardHeader>
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle className="text-3xl text-amber-700 dark:text-amber-500">{m.lobby.title}</CardTitle>
+            <Button type="button" variant="outline" size="icon" onClick={() => setStatsOpen(true)} title={m.lobby.statsButton}>
+              <BarChart2 size={16} />
+            </Button>
+          </div>
+          <CardDescription className="text-center">{m.lobby.description}</CardDescription>
+        </CardHeader>
 
-                    <button
-                        type="submit"
-                        className="w-full py-3 bg-amber-600 text-white font-bold rounded hover:bg-amber-700 dark:bg-amber-700 dark:hover:bg-amber-600 transition-colors"
-                    >
-                        Join Game
-                    </button>
-                </form>
+        <CardContent>
+          <form onSubmit={handleJoin} className="flex flex-col gap-4">
+            <div>
+              <label htmlFor="room-id" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">{m.lobby.roomId}</label>
+              <div className="flex gap-2">
+                <Input
+                  id="room-id"
+                  value={roomId}
+                  onChange={(e) => {
+                    setRoomId(e.target.value);
+                    if (joinError) clearJoinError();
+                  }}
+                  placeholder={m.lobby.enterRoomId}
+                  required
+                />
+                <Button type="button" variant="outline" size="icon" onClick={generateRandomRoomId} title={m.lobby.generateRoomId}>
+                  <RefreshCw size={16} />
+                </Button>
+                <Button type="button" variant="outline" size="icon" onClick={handleShare} title={m.lobby.copyInviteLink}>
+                  <Share2 size={16} />
+                </Button>
+              </div>
+              {showCopied && (
+                <p className="mt-1 text-right text-xs text-emerald-600 dark:text-emerald-400">{m.lobby.linkCopied}</p>
+              )}
             </div>
-        </div>
-    );
+
+            <div>
+              <label htmlFor="player-name" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">{m.lobby.playerName}</label>
+              <Input
+                id="player-name"
+                value={playerName}
+                onChange={(e) => {
+                  setPlayerName(e.target.value);
+                  if (joinError) clearJoinError();
+                }}
+                placeholder={m.lobby.yourName}
+                required
+              />
+            </div>
+
+            {joinError && (
+              <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+                {joinError}
+              </p>
+            )}
+
+            <Button type="submit" className="w-full">{m.lobby.joinGame}</Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Dialog open={statsOpen} onOpenChange={setStatsOpen}>
+        <DialogOverlay onClick={() => setStatsOpen(false)} />
+        <DialogContent className="max-w-md p-4" onDismiss={() => setStatsOpen(false)}>
+          <DialogHeader>
+            <DialogTitle>{m.lobby.statsTitle}</DialogTitle>
+            <DialogDescription>{m.lobby.statsDescription}</DialogDescription>
+          </DialogHeader>
+
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">{m.lobby.statsTotal(throwStats.total)}</p>
+
+          <div className="mb-1 grid grid-cols-[minmax(0,1fr)_64px_72px_84px] gap-x-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            <span>결과</span>
+            <span className="text-center">횟수</span>
+            <span className="text-center">실제</span>
+            <span className="text-center">{m.lobby.statsExpected}</span>
+          </div>
+
+          <div className="grid grid-cols-[minmax(0,1fr)_64px_72px_84px] gap-x-2 gap-y-1 text-sm tabular-nums">
+            {statOrder.map((value) => {
+              const key = String(value);
+              const count = throwStats.counts[key] ?? 0;
+              return (
+                <React.Fragment key={key}>
+                  <span className="font-medium text-slate-700 dark:text-slate-300">{m.board.yutNames[value]}</span>
+                  <span className="text-center text-slate-600 dark:text-slate-400">{count}</span>
+                  <span className="text-center text-slate-500 dark:text-slate-500">{toPercent(count)}</span>
+                  <span className="text-center text-slate-500 dark:text-slate-500">{expectedRatio[key]}</span>
+                </React.Fragment>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
 };

@@ -1,110 +1,488 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useGameStore } from '../../store/gameStore';
 import { YutResult } from '../../logic/types';
+import { createThrowLaunchConfig } from '../../logic/throwLaunch';
+import type { ThrowLaunchConfig } from '../../types/throw';
 import { YutThrowScene } from '../3d/YutThrowScene';
+import { Badge } from '../shadcn/ui/badge';
+import { Button } from '../shadcn/ui/button';
+import { Card, CardContent } from '../shadcn/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogOverlay,
+  DialogTitle,
+} from '../shadcn/ui/dialog';
+import { useI18n } from '../../i18n';
 
-const YUT_NAMES: Record<number, string> = {
-    [YutResult.BACK_DO]: 'Back-Do',
-    [YutResult.DO]: 'Do',
-    [YutResult.GAE]: 'Gae',
-    [YutResult.GEOL]: 'Geol',
-    [YutResult.YUT]: 'Yut',
-    [YutResult.MO]: 'Mo',
+type ActiveThrowContext = {
+  throwId: string;
+  source: 'local' | 'remote';
+  launchConfig: ThrowLaunchConfig | null;
 };
 
-export const GameControls: React.FC = () => {
-    const { gameState, throwYut, resetGame, lastThrow, playerName } = useGameStore();
-    const { currentTurnPlayerIndex, players, yutResults, isGameOver, winnerIndex } = gameState;
-    const currentPlayer = players[currentTurnPlayerIndex];
-    const isMyTurn = currentPlayer.name === playerName;
+interface GameControlsProps {
+  showDebugVisuals?: boolean;
+}
 
-    const [isThrowing, setIsThrowing] = useState(false);
-    const [throwResult, setThrowResult] = useState<YutResult | null>(null);
+const SquareFit: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState(0);
 
-    // Watch for new throws from server (or local)
-    useEffect(() => {
-        if (lastThrow) {
-            console.log('GameControls received lastThrow:', lastThrow);
-            setThrowResult(lastThrow.result);
-            setIsThrowing(true);
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
 
-            // If screen is too short, the 3D scene is hidden (CSS 'tall:flex').
-            // We must auto-complete the animation so the game doesn't get stuck.
-            if (window.innerHeight < 780) {
-                setTimeout(() => {
-                    handleAnimationComplete();
-                }, 2000); // Wait 2s to show "Throwing..." briefly
-            }
+    const update = () => {
+      const next = Math.floor(Math.min(host.clientWidth, host.clientHeight));
+      setSize(next);
+    };
+
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(host);
+    window.addEventListener('resize', update);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+
+  return (
+    <div ref={hostRef} className="h-full w-full grid place-items-center overflow-hidden">
+      <div className="shrink-0" style={{ width: `${size}px`, height: `${size}px` }}>
+        {children}
+      </div>
+    </div>
+  );
+};
+
+export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = false }) => {
+  const {
+    gameState,
+    startThrow,
+    submitThrowResult,
+    resetGame,
+    playerName,
+    lastThrow,
+    incomingThrow,
+  } = useGameStore();
+  const { m } = useI18n();
+
+  const { currentTurnPlayerIndex, players, yutResults, isGameOver, winnerIndex } = gameState;
+  const currentPlayer = players[currentTurnPlayerIndex];
+  const isMyTurn = currentPlayer?.name === playerName;
+  const winnerName = winnerIndex !== null ? players[winnerIndex]?.name ?? '' : '';
+
+  const [throwToken, setThrowToken] = useState(0);
+  const [isThrowing, setIsThrowing] = useState(false);
+  const [mobileThrowPopupOpen, setMobileThrowPopupOpen] = useState(false);
+  const [isMobileLayout, setIsMobileLayout] = useState(() => window.innerWidth < 1024);
+  const [isDarkMode, setIsDarkMode] = useState(() =>
+    typeof document !== 'undefined' ? document.documentElement.classList.contains('dark') : false,
+  );
+  const [latestResult, setLatestResult] = useState<YutResult | null>(null);
+  const [activeThrow, setActiveThrow] = useState<ActiveThrowContext | null>(null);
+  const [simOpen, setSimOpen] = useState(false);
+  const [simRunning, setSimRunning] = useState(false);
+  const [simCompleted, setSimCompleted] = useState(0);
+  const [simTarget, setSimTarget] = useState(200);
+  const [simThrowToken, setSimThrowToken] = useState(0);
+  const [simLaunchConfig, setSimLaunchConfig] = useState<ThrowLaunchConfig | null>(null);
+  const [simStats, setSimStats] = useState<Record<string, number>>({
+    '-1': 0,
+    '0': 0,
+    '1': 0,
+    '2': 0,
+    '3': 0,
+    '4': 0,
+    '5': 0,
+  });
+
+  const popupCloseTimerRef = useRef<number | null>(null);
+  const simTimerRef = useRef<number | null>(null);
+  const simResultCountedTokenRef = useRef(0);
+  const simSettledCountedTokenRef = useRef(0);
+  const handledIncomingThrowIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 1023px)');
+    const handler = (event: MediaQueryListEvent) => {
+      setIsMobileLayout(event.matches);
+    };
+
+    setIsMobileLayout(media.matches);
+    media.addEventListener('change', handler);
+
+    return () => {
+      media.removeEventListener('change', handler);
+    };
+  }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const observer = new MutationObserver(() => {
+      setIsDarkMode(root.classList.contains('dark'));
+    });
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (popupCloseTimerRef.current) {
+        window.clearTimeout(popupCloseTimerRef.current);
+      }
+      if (simTimerRef.current) {
+        window.clearTimeout(simTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!incomingThrow) {
+      return;
+    }
+    if (handledIncomingThrowIdRef.current === incomingThrow.throwId) {
+      return;
+    }
+    handledIncomingThrowIdRef.current = incomingThrow.throwId;
+
+    if (popupCloseTimerRef.current) {
+      window.clearTimeout(popupCloseTimerRef.current);
+      popupCloseTimerRef.current = null;
+    }
+
+    setActiveThrow({
+      throwId: incomingThrow.throwId,
+      source: 'remote',
+      launchConfig: incomingThrow.launchConfig,
+    });
+    setIsThrowing(true);
+
+    if (isMobileLayout) {
+      setMobileThrowPopupOpen(true);
+    }
+  }, [incomingThrow, isMobileLayout]);
+
+  useEffect(() => {
+    if (!lastThrow) {
+      return;
+    }
+
+    setLatestResult(lastThrow.result);
+
+    if (activeThrow?.source === 'remote' && activeThrow.throwId === lastThrow.throwId) {
+      setIsThrowing(false);
+      handledIncomingThrowIdRef.current = null;
+
+      if (isMobileLayout) {
+        if (popupCloseTimerRef.current) {
+          window.clearTimeout(popupCloseTimerRef.current);
         }
-    }, [lastThrow]);
+        popupCloseTimerRef.current = window.setTimeout(() => {
+          setMobileThrowPopupOpen(false);
+        }, 1000);
+      }
+    }
+  }, [activeThrow, isMobileLayout, lastThrow]);
 
-    const handleThrow = () => {
-        if (!isMyTurn) return;
-        throwYut();
-    };
+  const handleThrow = () => {
+    if (!isMyTurn || gameState.throwsRemaining <= 0 || isThrowing) {
+      return;
+    }
 
-    const handleAnimationComplete = () => {
-        setIsThrowing(false);
-        setThrowResult(null);
-    };
+    if (popupCloseTimerRef.current) {
+      window.clearTimeout(popupCloseTimerRef.current);
+      popupCloseTimerRef.current = null;
+    }
 
-    return (
-        <div className="flex flex-col gap-2 p-2 bg-white dark:bg-gray-800 rounded-lg shadow-md w-full transition-colors duration-300 overflow-hidden">
-            {/* Turn Info */}
-            <div className="text-center shrink-0">
-                <p className="text-xs text-gray-500 dark:text-gray-400">Current Turn</p>
-                <p className="text-lg font-bold text-blue-600 dark:text-blue-400 truncate">
-                    {currentPlayer.name} {isMyTurn ? '(You)' : ''}
-                </p>
+    const throwId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const launchConfig = createThrowLaunchConfig();
+
+    setLatestResult(null);
+    setActiveThrow({ throwId, source: 'local', launchConfig });
+    setIsThrowing(true);
+    setThrowToken((prev) => prev + 1);
+    startThrow(throwId, launchConfig);
+
+    if (isMobileLayout) {
+      setMobileThrowPopupOpen(true);
+    }
+  };
+
+  const handleThrowResult = (result: YutResult) => {
+    setLatestResult(result);
+
+    if (activeThrow?.source === 'local') {
+      submitThrowResult(result, activeThrow.throwId);
+    }
+
+    if (isMobileLayout) {
+      popupCloseTimerRef.current = window.setTimeout(() => {
+        setMobileThrowPopupOpen(false);
+      }, 1000);
+    }
+  };
+
+  const handleSettled = () => {
+    setIsThrowing(false);
+  };
+
+  const scheduleSimThrow = () => {
+    setSimLaunchConfig(createThrowLaunchConfig());
+    setSimThrowToken((prev) => prev + 1);
+  };
+
+  const startSimulation = () => {
+    if (simTimerRef.current) {
+      window.clearTimeout(simTimerRef.current);
+      simTimerRef.current = null;
+    }
+    setSimStats({ '-1': 0, '0': 0, '1': 0, '2': 0, '3': 0, '4': 0, '5': 0 });
+    setSimCompleted(0);
+    setSimTarget(200);
+    simResultCountedTokenRef.current = 0;
+    simSettledCountedTokenRef.current = 0;
+    setSimRunning(true);
+    setSimOpen(true);
+    scheduleSimThrow();
+  };
+
+  const handleSimResult = useCallback((result: YutResult) => {
+    if (simResultCountedTokenRef.current === simThrowToken) {
+      return;
+    }
+    simResultCountedTokenRef.current = simThrowToken;
+    setSimStats((prev) => ({
+      ...prev,
+      [String(result)]: (prev[String(result)] ?? 0) + 1,
+    }));
+  }, [simThrowToken]);
+
+  const handleSimSettled = useCallback(() => {
+    if (simSettledCountedTokenRef.current === simThrowToken) {
+      return;
+    }
+    simSettledCountedTokenRef.current = simThrowToken;
+    setSimCompleted((prev) => {
+      const next = prev + 1;
+      if (next >= simTarget) {
+        setSimRunning(false);
+      } else {
+        simTimerRef.current = window.setTimeout(() => {
+          scheduleSimThrow();
+        }, 50);
+      }
+      return next;
+    });
+  }, [simTarget, simThrowToken]);
+
+  const renderRemotePanel = (sizeClass: string) => (
+    <div className={`squircle-inner flex ${sizeClass} flex-col items-center justify-center rounded-[10px] border border-slate-200 bg-slate-50 p-3 text-center dark:border-slate-700 dark:bg-slate-900/50`}>
+      {isThrowing ? (
+        <>
+          <p className="text-base font-semibold text-slate-700 dark:text-slate-200">{m.controls.opponentThrowing}</p>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{m.controls.opponentWaitingResult}</p>
+        </>
+      ) : (
+        <p className="text-lg font-bold text-slate-700 dark:text-slate-200">
+          {latestResult !== null ? m.controls.opponentResult(m.board.yutNames[latestResult]) : m.controls.opponentWaitingResult}
+        </p>
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      <Card className="h-full overflow-hidden bg-white/90 backdrop-blur dark:bg-slate-900/80">
+        {isMobileLayout ? (
+          <CardContent className="flex h-full min-h-0 flex-col gap-2 p-[10px] overflow-hidden">
+            <div className="text-center">
+              <p className="text-xs text-slate-500 dark:text-slate-400">{m.controls.currentTurn}</p>
+              <p className="truncate text-lg font-bold text-blue-600 dark:text-blue-400">
+                {currentPlayer ? `${currentPlayer.name}${isMyTurn ? ` ${m.controls.youSuffix}` : ''}` : m.controls.waitingPlayers}
+              </p>
             </div>
 
-            {/* Throw/Action Button */}
-            <div className="flex justify-center shrink-0">
-                <button
-                    onClick={isGameOver ? resetGame : handleThrow}
-                    disabled={!isGameOver && (isThrowing || !isMyTurn || gameState.throwsRemaining <= 0)}
-                    className={`w-full py-3 text-white font-bold rounded-lg shadow transition disabled:opacity-50 disabled:cursor-not-allowed text-sm ${isGameOver
-                        ? 'bg-green-600 hover:bg-green-700'
-                        : 'bg-amber-600 hover:bg-amber-700 active:scale-95'
-                        }`}
-                >
-                    {isGameOver
-                        ? `Game Over! ${winnerIndex !== null ? players[winnerIndex].name : ''} Wins! (Play Again)`
-                        : isThrowing
-                            ? 'Throwing...'
-                            : (isMyTurn
-                                ? (gameState.throwsRemaining > 0 ? 'Throw Yut' : 'Move Pieces')
-                                : 'Waiting...')}
-                </button>
-            </div>
+            <Button
+              onClick={isGameOver ? resetGame : handleThrow}
+              disabled={!isGameOver && (isThrowing || !isMyTurn || gameState.throwsRemaining <= 0)}
+              className="w-full"
+            >
+              {isGameOver
+                ? m.controls.gameOver(winnerName)
+                : isThrowing
+                  ? m.controls.throwing
+                  : (isMyTurn
+                      ? (gameState.throwsRemaining > 0 ? m.controls.throwYut : m.controls.movePieces)
+                      : m.controls.waiting)}
+            </Button>
 
-            {/* Available Moves */}
-            <div className="bg-gray-100 dark:bg-gray-700 p-2 rounded transition-colors flex-1 min-h-[80px] overflow-y-auto">
-                <p className="text-xs font-semibold mb-1 text-gray-700 dark:text-gray-300">Moves:</p>
-                <div className="flex flex-wrap gap-1">
-                    {yutResults.length === 0 ? (
-                        <span className="text-xs text-gray-400 italic">None</span>
-                    ) : (
-                        yutResults.map((res, idx) => (
-                            <span key={idx} className="px-2 py-0.5 bg-white dark:bg-gray-600 border border-gray-300 dark:border-gray-500 rounded shadow-sm text-xs font-medium text-gray-800 dark:text-white">
-                                {YUT_NAMES[res]}
-                            </span>
-                        ))
-                    )}
-                </div>
-            </div>
-
-            {/* Hidden 3D Scene for Logic (Optional: Keep it mounted but hidden if needed for logic, or remove if logic is separate) */}
-            {/* We need YutThrowScene for the animation logic? If so, keep it hidden. */}
-            {/* 3D Scene - Visible only on tall screens (min-height: 780px) */}
-            <div className="hidden tall:flex w-full flex-1 min-h-0 bg-gray-200 dark:bg-gray-700 items-center justify-center relative overflow-hidden rounded-lg shrink-0">
-                <YutThrowScene result={isThrowing ? throwResult : null} onAnimationComplete={handleAnimationComplete} />
-                {!isThrowing && (
-                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20">
-                        <span className="text-xl md:text-2xl font-bold text-gray-500 dark:text-gray-400">YUTNORI</span>
-                    </div>
+            <div className="squircle-inner flex-1 min-h-0 rounded-[10px] border border-slate-200 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-800/50">
+              <p className="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400">{m.controls.moves}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {yutResults.length === 0 ? (
+                  <span className="text-xs italic text-slate-400">{m.controls.none}</span>
+                ) : (
+                  yutResults.map((res, idx) => (
+                    <Badge key={idx} variant="secondary">
+                      {m.board.yutNames[res]}
+                    </Badge>
+                  ))
                 )}
+              </div>
             </div>
-        </div>
-    );
+
+            {showDebugVisuals && (
+              <Button onClick={startSimulation} variant="outline" size="sm" disabled={simRunning}>
+                {m.controls.simRun}
+              </Button>
+            )}
+          </CardContent>
+        ) : (
+          <CardContent className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3 p-[10px] overflow-hidden">
+            <div className="flex min-h-0 flex-col gap-2">
+              <div className="text-center">
+                <p className="text-xs text-slate-500 dark:text-slate-400">{m.controls.currentTurn}</p>
+                <p className="truncate text-lg font-bold text-blue-600 dark:text-blue-400">
+                  {currentPlayer ? `${currentPlayer.name}${isMyTurn ? ` ${m.controls.youSuffix}` : ''}` : m.controls.waitingPlayers}
+                </p>
+              </div>
+
+              <Button
+                onClick={isGameOver ? resetGame : handleThrow}
+                disabled={!isGameOver && (isThrowing || !isMyTurn || gameState.throwsRemaining <= 0)}
+                className="w-full"
+              >
+                {isGameOver
+                  ? m.controls.gameOver(winnerName)
+                  : isThrowing
+                    ? m.controls.throwing
+                    : (isMyTurn
+                        ? (gameState.throwsRemaining > 0 ? m.controls.throwYut : m.controls.movePieces)
+                        : m.controls.waiting)}
+              </Button>
+
+              <div className="squircle-inner flex-1 min-h-0 rounded-[10px] border border-slate-200 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-800/50">
+                <p className="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400">{m.controls.moves}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {yutResults.length === 0 ? (
+                    <span className="text-xs italic text-slate-400">{m.controls.none}</span>
+                  ) : (
+                    yutResults.map((res, idx) => (
+                      <Badge key={idx} variant="secondary">
+                        {m.board.yutNames[res]}
+                      </Badge>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {showDebugVisuals && (
+                <Button onClick={startSimulation} variant="outline" size="sm" disabled={simRunning}>
+                  {m.controls.simRun}
+                </Button>
+              )}
+            </div>
+
+            <div className="min-h-0">
+              <SquareFit>
+                {activeThrow?.source === 'remote'
+                  ? renderRemotePanel('h-full w-full')
+                  : (
+                    <YutThrowScene
+                      throwToken={throwToken}
+                      launchConfig={activeThrow?.launchConfig ?? null}
+                      onResult={handleThrowResult}
+                      onSettled={handleSettled}
+                      isDarkMode={isDarkMode}
+                      showDebugVisuals={showDebugVisuals}
+                      className="h-full w-full"
+                    />
+                  )}
+              </SquareFit>
+            </div>
+          </CardContent>
+        )}
+      </Card>
+
+      <Dialog
+        open={isMobileLayout && mobileThrowPopupOpen}
+        onOpenChange={(open) => {
+          setMobileThrowPopupOpen(open);
+        }}
+      >
+        <DialogOverlay onClick={() => {}} />
+        <DialogContent className="max-w-none p-3 sm:max-w-lg" hideCloseButton>
+          <DialogHeader>
+            <DialogTitle>{m.controls.throwDialogTitle}</DialogTitle>
+            <DialogDescription>
+              {isThrowing
+                ? m.controls.throwDialogThrowing
+                : (latestResult !== null ? m.controls.throwDialogResult(m.board.yutNames[latestResult]) : m.controls.throwDialogReading)}
+            </DialogDescription>
+          </DialogHeader>
+          {isMobileLayout && (
+            activeThrow?.source === 'remote'
+              ? renderRemotePanel('mx-auto w-full max-w-[380px] aspect-square')
+              : (
+                <YutThrowScene
+                  throwToken={throwToken}
+                  launchConfig={activeThrow?.launchConfig ?? null}
+                  onResult={handleThrowResult}
+                  onSettled={handleSettled}
+                  isDarkMode={isDarkMode}
+                  showDebugVisuals={showDebugVisuals}
+                  className="mx-auto w-full max-w-[380px] aspect-square"
+                />
+              )
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={simOpen} onOpenChange={(open) => {
+        setSimOpen(open);
+        if (!open) {
+          setSimRunning(false);
+          if (simTimerRef.current) {
+            window.clearTimeout(simTimerRef.current);
+            simTimerRef.current = null;
+          }
+        }
+      }}
+      >
+        <DialogContent className="max-w-xl p-3">
+          <DialogHeader>
+            <DialogTitle>{m.controls.simRun}</DialogTitle>
+            <DialogDescription>
+              {simRunning ? m.controls.simRunning(simCompleted, simTarget) : m.controls.simDone(simCompleted)}
+            </DialogDescription>
+          </DialogHeader>
+          <YutThrowScene
+            throwToken={simThrowToken}
+            launchConfig={simLaunchConfig}
+            onResult={handleSimResult}
+            onSettled={handleSimSettled}
+            isDarkMode={isDarkMode}
+            showDebugVisuals={showDebugVisuals}
+            className="mx-auto w-full max-w-[420px] aspect-square"
+          />
+          <div className="grid grid-cols-4 gap-2 text-xs">
+            <div>도: {simStats['1']}</div>
+            <div>개: {simStats['2']}</div>
+            <div>걸: {simStats['3']}</div>
+            <div>윷: {simStats['4']}</div>
+            <div>모: {simStats['5']}</div>
+            <div>빽도: {simStats['-1']}</div>
+            <div>낙: {simStats['0']}</div>
+            <div>합계: {simCompleted}</div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
 };

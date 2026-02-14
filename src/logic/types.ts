@@ -1,4 +1,5 @@
 export const YutResult = {
+    NAK: 0,
     BACK_DO: -1,
     DO: 1,
     GAE: 2,

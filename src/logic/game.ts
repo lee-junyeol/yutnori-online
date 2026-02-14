@@ -40,14 +40,27 @@ export class YutGame {
         if (this.state.throwsRemaining <= 0) throw new Error('No throws remaining');
 
         const result = rollYut();
-        this.state.yutResults.push(result);
+        this.applyThrowResult(result);
+        return result;
+    }
+
+    public applyThrowResult(result: YutResult): void {
+        if (this.state.isGameOver) throw new Error('Game is over');
+        if (this.state.throwsRemaining <= 0) throw new Error('No throws remaining');
 
         this.state.throwsRemaining--;
+
+        if (result !== YutResult.NAK) {
+            this.state.yutResults.push(result);
+        }
+
         if (result === YutResult.YUT || result === YutResult.MO) {
             this.state.throwsRemaining++;
         }
 
-        return result;
+        if (this.state.yutResults.length === 0 && this.state.throwsRemaining === 0) {
+            this.endTurn();
+        }
     }
 
     public getValidMoves(playerIndex: number, pieceIndex: number): number[] {
