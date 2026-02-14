@@ -43,7 +43,7 @@ const BoardFrame: React.FC<{ children: React.ReactNode; minSize?: number }> = ({
 };
 
 function App() {
-  const { roomId, leaveRoom, requestRoomSync } = useGameStore();
+  const { roomId, leaveRoom, requestRoomSync, connectToServer } = useGameStore();
   const { locale, toggleLocale, m } = useI18n();
 
   const [isDarkMode, setIsDarkMode] = React.useState(() => {
@@ -95,6 +95,10 @@ function App() {
     mediaQuery.addEventListener('change', handleChange);
     return () => mediaQuery.removeEventListener('change', handleChange);
   }, []);
+
+  useEffect(() => {
+    connectToServer();
+  }, [connectToServer]);
 
   useEffect(() => {
     const media = window.matchMedia('(min-width: 1024px)');

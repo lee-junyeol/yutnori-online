@@ -193,7 +193,10 @@ io.on('connection', (socket: Socket) => {
 
   socket.on('request_room_sync', ({ roomId, playerName }: { roomId: string; playerName: string }) => {
     const room = rooms[roomId];
-    if (!room) return;
+    if (!room) {
+      socket.emit('room_sync_failed');
+      return;
+    }
 
     const playerIndex = room.players.findIndex((p) => p.name === playerName);
     if (playerIndex !== -1) {

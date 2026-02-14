@@ -5,6 +5,43 @@ import { io, Socket } from 'socket.io-client';
 import type { ThrowLaunchConfig, ThrowStateFrame } from '../types/throw';
 import { captureEvent, identifyUser, resetUser } from '../lib/posthog';
 
+const SESSION_STORAGE_KEY = 'yutnori_session_v1';
+
+const loadStoredSession = (): { roomId: string | null; playerName: string | null } => {
+  if (typeof window === 'undefined') {
+    return { roomId: null, playerName: null };
+  }
+  try {
+    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return { roomId: null, playerName: null };
+    const parsed = JSON.parse(raw) as { roomId?: string; playerName?: string };
+    return {
+      roomId: parsed.roomId ?? null,
+      playerName: parsed.playerName ?? null,
+    };
+  } catch {
+    return { roomId: null, playerName: null };
+  }
+};
+
+const saveSession = (roomId: string, playerName: string) => {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ roomId, playerName }));
+  } catch {
+    // Ignore storage failures.
+  }
+};
+
+const clearSession = () => {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(SESSION_STORAGE_KEY);
+  } catch {
+    // Ignore storage failures.
+  }
+};
+
 type ThrowStats = {
   total: number;
   counts: Record<string, number>;
@@ -50,11 +87,10 @@ interface GameStore {
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
+  ...loadStoredSession(),
   game: new YutGame([]),
   gameState: new YutGame([]).getState(),
   socket: null,
-  roomId: null,
-  playerName: null,
   isSocketConnected: false,
   joinError: null,
   lastThrow: null,
@@ -97,9 +133,20 @@ export const useGameStore = create<GameStore>((set, get) => ({
       set({ joinError: message });
     });
     socket.on('join_success', ({ roomId, playerName }: { roomId: string; playerName: string }) => {
+      saveSession(roomId, playerName);
       identifyUser(`${roomId}:${playerName}`, { room_id: roomId, player_name: playerName });
       captureEvent('room_joined', { room_id: roomId });
       set({ roomId, playerName, joinError: null });
+    });
+    socket.on('room_sync_failed', () => {
+      clearSession();
+      set({
+        roomId: null,
+        playerName: null,
+        joinError: null,
+        game: new YutGame([]),
+        gameState: new YutGame([]).getState(),
+      });
     });
 
     socket.on('throw_started', (payload: { throwId: string; playerIndex: number; launchConfig: ThrowLaunchConfig }) => {
