@@ -30,6 +30,10 @@ interface GameControlsProps {
   showDebugVisuals?: boolean;
 }
 
+const REMOTE_THROW_WATCHDOG_MS = 20000;
+const MOBILE_LOCAL_RESULT_HOLD_MS = 1000;
+const MOBILE_REMOTE_RESULT_HOLD_MS = 2200;
+
 const SquareFit: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const hostRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(0);
@@ -72,6 +76,7 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
     playerName,
     lastThrow,
     incomingThrow,
+    remoteThrowFrame,
   } = useGameStore();
   const { m } = useI18n();
 
@@ -79,6 +84,8 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
   const currentPlayer = players[currentTurnPlayerIndex];
   const isMyTurn = currentPlayer?.name === playerName;
   const winnerName = winnerIndex !== null ? players[winnerIndex]?.name ?? '' : '';
+  const myPlayerIndex = players.findIndex((player) => player.name === playerName);
+  const isLastThrowByMe = Boolean(lastThrow && myPlayerIndex !== -1 && lastThrow.playerIndex === myPlayerIndex);
 
   const [throwToken, setThrowToken] = useState(0);
   const [isThrowing, setIsThrowing] = useState(false);
@@ -112,6 +119,7 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
   const simResultCountedTokenRef = useRef(0);
   const simSettledCountedTokenRef = useRef(0);
   const handledIncomingThrowIdRef = useRef<string | null>(null);
+  const handledThrowResultIdRef = useRef<string | null>(null);
   const remoteThrowWatchdogRef = useRef<number | null>(null);
   const localLatestFrameRef = useRef<ThrowStateFrame | null>(null);
 
@@ -206,7 +214,7 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
       setActiveThrow(null);
       setMobileThrowPopupOpen(false);
       remoteThrowWatchdogRef.current = null;
-    }, 8000);
+    }, REMOTE_THROW_WATCHDOG_MS);
 
     return () => {
       if (remoteThrowWatchdogRef.current) {
@@ -221,7 +229,31 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
       return;
     }
 
+    if (handledThrowResultIdRef.current === lastThrow.throwId) {
+      return;
+    }
+    handledThrowResultIdRef.current = lastThrow.throwId;
+
     setLatestResult(lastThrow.result);
+
+    const isRemoteResult = myPlayerIndex === -1 || lastThrow.playerIndex !== myPlayerIndex;
+
+    if (isRemoteResult) {
+      setIsThrowing(false);
+      setActiveThrow(null);
+      handledIncomingThrowIdRef.current = null;
+
+      if (isMobileLayout) {
+        if (popupCloseTimerRef.current) {
+          window.clearTimeout(popupCloseTimerRef.current);
+        }
+        popupCloseTimerRef.current = window.setTimeout(() => {
+          setMobileThrowPopupOpen(false);
+        }, MOBILE_REMOTE_RESULT_HOLD_MS);
+      }
+
+      return;
+    }
 
     if (activeThrow?.source === 'remote' && activeThrow.throwId === lastThrow.throwId) {
       setIsThrowing(false);
@@ -234,10 +266,10 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
         }
         popupCloseTimerRef.current = window.setTimeout(() => {
           setMobileThrowPopupOpen(false);
-        }, 1000);
+        }, MOBILE_REMOTE_RESULT_HOLD_MS);
       }
     }
-  }, [activeThrow, isMobileLayout, lastThrow]);
+  }, [activeThrow, isMobileLayout, lastThrow, playerName, players]);
 
   const handleThrow = () => {
     if (!isMyTurn || gameState.throwsRemaining <= 0 || isThrowing) {
@@ -275,7 +307,7 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
     if (isMobileLayout) {
       popupCloseTimerRef.current = window.setTimeout(() => {
         setMobileThrowPopupOpen(false);
-      }, 1000);
+      }, MOBILE_LOCAL_RESULT_HOLD_MS);
     }
   };
 
@@ -339,7 +371,9 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
     });
   }, [simTarget, simThrowToken]);
 
-  const remoteFinalFrame = lastThrow?.finalFrame ?? null;
+  const remoteFinalFrame = !isLastThrowByMe
+    ? (lastThrow?.finalFrame ?? remoteThrowFrame?.frame ?? null)
+    : null;
   const throwingDots = '.'.repeat(THROW_DOT_PATTERN[throwingDotStep]);
 
   const renderRemotePanel = (sizeClass: string) => {
@@ -381,7 +415,7 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
     );
   };
 
-  const shouldRenderRemotePanel = !isMyTurn || activeThrow?.source === 'remote';
+  const shouldRenderRemotePanel = activeThrow?.source === 'remote' || (!isMyTurn && !isLastThrowByMe);
 
   return (
     <>

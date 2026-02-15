@@ -1,5 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame, useLoader } from '@react-three/fiber';
+import { Canvas, useLoader } from '@react-three/fiber';
 import { Physics, useBox, useCompoundBody } from '@react-three/cannon';
 import { OrbitControls } from '@react-three/drei';
 import { STLLoader } from 'three-stdlib';
@@ -54,6 +54,7 @@ const YUT_SHAPES: YutShape[] = [
 const THROW_POSITION_RANGE = 0.12;
 const THROW_HORIZONTAL_RANDOMNESS = 0.003;
 const THROW_POSITION_OFFSET = 0.006;
+const IDLE_STICK_Y = 0.5;
 
 const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
   position,
@@ -76,7 +77,8 @@ const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
 
   const [ref, api] = useCompoundBody(() => ({
     mass: 5,
-    position,
+    // Keep an on-screen idle pose; first-throw judgment is guarded by hasStartedThrowRef.
+    position: [position[0], IDLE_STICK_Y, position[2]],
     allowSleep: true,
     sleepSpeedLimit: 0.5,
     linearDamping: 0.1,
@@ -95,16 +97,17 @@ const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
   const maxTimeout = useRef<number | null>(null);
   const slowDownInterval = useRef<number | null>(null);
   const throwStateTimer = useRef<number | null>(null);
+  const hasStartedThrowRef = useRef(false);
+  const latestPositionRef = useRef<[number, number, number]>([position[0], IDLE_STICK_Y, position[2]]);
+  const latestQuaternionRef = useRef<[number, number, number, number]>([0, 0, 0, 1]);
 
-  useFrame(() => {
-    if (!ref.current || !onTransform) return;
-    const p = ref.current.position;
-    const q = ref.current.quaternion;
+  const emitTransformSnapshot = useCallback(() => {
+    if (!onTransform) return;
     onTransform({
-      position: [p.x, p.y, p.z],
-      quaternion: [q.x, q.y, q.z, q.w],
+      position: [...latestPositionRef.current] as [number, number, number],
+      quaternion: [...latestQuaternionRef.current] as [number, number, number, number],
     });
-  });
+  }, [onTransform]);
 
   const smoothStop = useCallback(() => {
     let steps = 0;
@@ -134,11 +137,13 @@ const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
   useEffect(() => {
     if (!throwToken || handledThrowTokenRef.current === throwToken) return;
     handledThrowTokenRef.current = throwToken;
+    hasStartedThrowRef.current = true;
 
     api.linearDamping.set(0.1);
     api.angularDamping.set(0.1);
     isHighDamping.current = false;
     isThrowingRef.current = true;
+    currentVelocity.current = 0;
     if (throwStateTimer.current) {
       window.clearTimeout(throwStateTimer.current);
       throwStateTimer.current = null;
@@ -177,6 +182,7 @@ const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
     maxTimeout.current = window.setTimeout(() => {
       if (!isFinalized.current && ref.current) {
         isFinalized.current = true;
+        hasStartedThrowRef.current = false;
 
         const { y } = ref.current.position;
         const isNakPosition = y <= -0.5;
@@ -206,6 +212,11 @@ const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
       const speedSq = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
       currentVelocity.current = speedSq;
 
+      // Do not switch to high damping while the throw is actively launching.
+      if (isThrowingRef.current) {
+        return;
+      }
+
       if (speedSq < 0.5 && !isHighDamping.current) {
         api.linearDamping.set(0.9);
         api.angularDamping.set(0.99);
@@ -218,12 +229,17 @@ const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
 
   useEffect(() => {
     const unsubscribe = api.position.subscribe(([x, y, z]) => {
+      latestPositionRef.current = [x, y, z];
+      emitTransformSnapshot();
+
+      if (!hasStartedThrowRef.current) return;
       if (isThrowingRef.current || !ref.current || isFinalized.current) return;
 
       const isNakPosition = y <= -0.5;
 
       if (isNakPosition && !prevState.current.isNak) {
         isFinalized.current = true;
+        hasStartedThrowRef.current = false;
         if (stableTimer.current) window.clearTimeout(stableTimer.current);
         if (maxTimeout.current) window.clearTimeout(maxTimeout.current);
 
@@ -242,6 +258,7 @@ const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
           stableTimer.current = window.setTimeout(() => {
             if (!isFinalized.current && ref.current) {
               isFinalized.current = true;
+              hasStartedThrowRef.current = false;
               if (maxTimeout.current) window.clearTimeout(maxTimeout.current);
 
               const quat = new THREE.Quaternion();
@@ -273,7 +290,15 @@ const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
     });
 
     return unsubscribe;
-  }, [onUpdate, api, smoothStop]);
+  }, [onUpdate, api, smoothStop, emitTransformSnapshot]);
+
+  useEffect(() => {
+    const unsubscribe = api.quaternion.subscribe(([x, y, z, w]) => {
+      latestQuaternionRef.current = [x, y, z, w];
+      emitTransformSnapshot();
+    });
+    return unsubscribe;
+  }, [api, emitTransformSnapshot]);
 
   useEffect(() => {
     return () => {
@@ -484,7 +509,7 @@ export const YutThrowScene: React.FC<YutThrowSceneProps> = ({
 
   return (
     <div className={containerClass}>
-      <Canvas shadows camera={{ position: [14.1, 7.3, 14.1], fov: 45 }}>
+      <Canvas shadows camera={{ position: [14.1, 7.3, 14.1], fov: 45 }} style={{ touchAction: 'none' }}>
         <ambientLight intensity={0.8} />
         <directionalLight position={[10, 15, 10]} intensity={1.5} castShadow />
         <pointLight position={[-10, 5, -10]} intensity={0.5} color="#ffd700" />

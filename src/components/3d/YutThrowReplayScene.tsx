@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { Canvas, useLoader } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
 import { STLLoader } from 'three-stdlib';
 import * as THREE from 'three';
 import type { ThrowStateFrame } from '../../types/throw';
@@ -53,10 +54,11 @@ export const YutThrowReplayScene: React.FC<YutThrowReplaySceneProps> = ({ frame,
 
   return (
     <div className={containerClass}>
-      <Canvas shadows camera={{ position: [0, 15, 15], fov: 45 }}>
+      <Canvas shadows camera={{ position: [14.1, 7.3, 14.1], fov: 45 }} style={{ touchAction: 'none' }}>
         <ambientLight intensity={isDarkMode ? 0.8 : 1.0} />
         <directionalLight position={[10, 15, 10]} intensity={isDarkMode ? 1.5 : 1.2} castShadow />
         <pointLight position={[-10, 5, -10]} intensity={isDarkMode ? 0.5 : 0.35} color="#ffd700" />
+        <OrbitControls makeDefault enablePan={false} enableDamping={false} />
 
         <mesh position={[0, -2, 0]} receiveShadow>
           <boxGeometry args={[26, 4, 26]} />
