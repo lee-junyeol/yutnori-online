@@ -3,6 +3,7 @@ import { Share2, Sun, Moon, Eye, EyeOff } from 'react-feather';
 import { GameBoard } from './components/ui/GameBoard';
 import { GameControls } from './components/ui/GameControls';
 import { PlayerInfo } from './components/ui/PlayerInfo';
+import { WaitingPiecesDock } from './components/ui/WaitingPiecesDock';
 import { Lobby } from './components/ui/Lobby';
 import { useGameStore } from './store/gameStore';
 import { Button } from './components/shadcn/ui/button';
@@ -286,11 +287,16 @@ function App() {
                 </Card>
 
                 <Card className="min-h-0 flex-1 border-slate-200 bg-white/80 p-5 dark:border-slate-700 dark:bg-slate-900/70">
-                  <BoardFrame>
-                    <div className="aspect-square h-full w-full">
-                      <GameBoard showNodeNumbers={showNodeNumbers} />
+                  <div className="flex h-full min-h-0 flex-col gap-2">
+                    <div className="min-h-0 flex-1">
+                      <BoardFrame>
+                        <div className="aspect-square h-full w-full">
+                          <GameBoard showNodeNumbers={showNodeNumbers} />
+                        </div>
+                      </BoardFrame>
                     </div>
-                  </BoardFrame>
+                    <WaitingPiecesDock />
+                  </div>
                 </Card>
 
                 <div className="grid flex-none grid-cols-2 gap-3">
@@ -341,12 +347,17 @@ function App() {
 
               {isDesktopLayout && (
                 <div className="grid min-h-0 flex-1 gap-3 grid-cols-[minmax(400px,1fr)_minmax(360px,0.95fr)]">
-                  <Card className="flex min-h-0 items-center justify-center border-slate-200 bg-white/80 p-[10px] dark:border-slate-700 dark:bg-slate-900/70">
-                    <BoardFrame minSize={400}>
-                      <div className="aspect-square h-full w-full">
-                        <GameBoard showNodeNumbers={showNodeNumbers} />
+                  <Card className="flex min-h-0 border-slate-200 bg-white/80 p-[10px] dark:border-slate-700 dark:bg-slate-900/70">
+                    <div className="flex h-full w-full min-h-0 flex-col gap-2">
+                      <div className="min-h-0 flex-1">
+                        <BoardFrame minSize={400}>
+                          <div className="aspect-square h-full w-full">
+                            <GameBoard showNodeNumbers={showNodeNumbers} />
+                          </div>
+                        </BoardFrame>
                       </div>
-                    </BoardFrame>
+                      <WaitingPiecesDock />
+                    </div>
                   </Card>
 
                   <div className="grid min-h-0 h-full grid-rows-[minmax(0,2fr)_minmax(0,1fr)] gap-3">

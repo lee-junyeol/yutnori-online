@@ -33,6 +33,7 @@ interface GameControlsProps {
 const REMOTE_THROW_WATCHDOG_MS = 20000;
 const MOBILE_LOCAL_RESULT_HOLD_MS = 1000;
 const MOBILE_REMOTE_RESULT_HOLD_MS = 2200;
+const DESKTOP_THROW_MASK_FADE_MS = 550;
 
 const SquareFit: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -98,6 +99,8 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
   const [throwingDotStep, setThrowingDotStep] = useState(0);
   const [latestResult, setLatestResult] = useState<YutResult | null>(null);
   const [activeThrow, setActiveThrow] = useState<ActiveThrowContext | null>(null);
+  const [desktopPinnedRemoteFrame, setDesktopPinnedRemoteFrame] = useState<ThrowStateFrame | null>(null);
+  const [desktopThrowMaskPhase, setDesktopThrowMaskPhase] = useState<'hidden' | 'showing' | 'fading'>('hidden');
   const [simOpen, setSimOpen] = useState(false);
   const [simRunning, setSimRunning] = useState(false);
   const [simCompleted, setSimCompleted] = useState(0);
@@ -121,6 +124,7 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
   const handledIncomingThrowIdRef = useRef<string | null>(null);
   const handledThrowResultIdRef = useRef<string | null>(null);
   const remoteThrowWatchdogRef = useRef<number | null>(null);
+  const desktopThrowMaskTimerRef = useRef<number | null>(null);
   const localLatestFrameRef = useRef<ThrowStateFrame | null>(null);
 
   useEffect(() => {
@@ -156,6 +160,9 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
       }
       if (remoteThrowWatchdogRef.current) {
         window.clearTimeout(remoteThrowWatchdogRef.current);
+      }
+      if (desktopThrowMaskTimerRef.current) {
+        window.clearTimeout(desktopThrowMaskTimerRef.current);
       }
     };
   }, []);
@@ -193,6 +200,12 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
       playerIndex: incomingThrow.playerIndex,
     });
     setIsThrowing(true);
+    setDesktopPinnedRemoteFrame(null);
+    if (desktopThrowMaskTimerRef.current) {
+      window.clearTimeout(desktopThrowMaskTimerRef.current);
+      desktopThrowMaskTimerRef.current = null;
+    }
+    setDesktopThrowMaskPhase('showing');
 
     if (isMobileLayout) {
       setMobileThrowPopupOpen(true);
@@ -213,6 +226,7 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
       setIsThrowing(false);
       setActiveThrow(null);
       setMobileThrowPopupOpen(false);
+      setDesktopThrowMaskPhase('hidden');
       remoteThrowWatchdogRef.current = null;
     }, REMOTE_THROW_WATCHDOG_MS);
 
@@ -242,6 +256,16 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
       setIsThrowing(false);
       setActiveThrow(null);
       handledIncomingThrowIdRef.current = null;
+      setDesktopPinnedRemoteFrame(lastThrow.finalFrame ?? null);
+      if (desktopThrowMaskTimerRef.current) {
+        window.clearTimeout(desktopThrowMaskTimerRef.current);
+        desktopThrowMaskTimerRef.current = null;
+      }
+      setDesktopThrowMaskPhase('fading');
+      desktopThrowMaskTimerRef.current = window.setTimeout(() => {
+        setDesktopThrowMaskPhase('hidden');
+        desktopThrowMaskTimerRef.current = null;
+      }, DESKTOP_THROW_MASK_FADE_MS);
 
       if (isMobileLayout) {
         if (popupCloseTimerRef.current) {
@@ -285,6 +309,12 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
     const launchConfig = createThrowLaunchConfig();
 
     setLatestResult(null);
+    setDesktopPinnedRemoteFrame(null);
+    setDesktopThrowMaskPhase('hidden');
+    if (desktopThrowMaskTimerRef.current) {
+      window.clearTimeout(desktopThrowMaskTimerRef.current);
+      desktopThrowMaskTimerRef.current = null;
+    }
     localLatestFrameRef.current = null;
     setActiveThrow({ throwId, source: 'local', launchConfig, startedAt: Date.now() });
     setIsThrowing(true);
@@ -375,30 +405,39 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
     ? (lastThrow?.finalFrame ?? remoteThrowFrame?.frame ?? null)
     : null;
   const throwingDots = '.'.repeat(THROW_DOT_PATTERN[throwingDotStep]);
+  const localLaunchConfig = activeThrow?.source === 'local' ? activeThrow.launchConfig : null;
+  const isRemoteThrowing = isThrowing && activeThrow?.source === 'remote';
+  const isThrowMaskVisible = desktopThrowMaskPhase !== 'hidden';
+  const shouldRenderRemotePanel = activeThrow?.source === 'remote' || (!isMyTurn && !isLastThrowByMe);
+  const desktopDisplayFrame = !isMobileLayout
+    ? (desktopPinnedRemoteFrame ?? (shouldRenderRemotePanel ? remoteFinalFrame : null))
+    : null;
 
   const renderRemotePanel = (sizeClass: string) => {
-    if (isThrowing && activeThrow?.source === 'remote') {
-      return (
-        <div className={sizeClass}>
-          <div className="squircle-inner flex h-full w-full flex-col items-center justify-center rounded-[10px] border border-slate-200 bg-slate-50 p-3 text-center dark:border-slate-700 dark:bg-slate-900/60">
-            <p className="text-base font-semibold text-slate-700 dark:text-slate-200">
-              {`${m.controls.opponentThrowing}${throwingDots}`}
-            </p>
-          </div>
-        </div>
-      );
-    }
-
-    if (remoteFinalFrame) {
+    if (isRemoteThrowing || isThrowMaskVisible || remoteFinalFrame) {
+      const maskOpacityClass = desktopThrowMaskPhase === 'fading' ? 'opacity-0' : 'opacity-100';
       return (
         <div className={`relative ${sizeClass}`}>
           <YutThrowReplayScene
             frame={remoteFinalFrame}
+            autoRotate={!isMobileLayout}
             isDarkMode={isDarkMode}
             className="h-full w-full"
           />
-          {latestResult !== null && (
-            <div className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 rounded bg-black/55 px-2 py-1 text-xs text-white">
+          {isThrowMaskVisible && (
+            <div className={`pointer-events-none absolute inset-0 z-20 transition-opacity duration-500 ${maskOpacityClass}`}>
+              <div className="absolute inset-0 rounded-[10px] bg-slate-900/20 backdrop-blur-[2px]" />
+              <div className="absolute inset-0 flex items-center justify-center p-5">
+                <div className="w-[78%] max-w-[320px] rounded-lg border border-white/25 bg-black/35 px-4 py-3 text-center shadow-md">
+                  <p className="text-base font-semibold text-white">
+                    {`${m.controls.opponentThrowing}${throwingDots}`}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+          {latestResult !== null && !isThrowMaskVisible && (
+            <div className="pointer-events-none absolute bottom-2 left-1/2 z-30 -translate-x-1/2 rounded bg-black/55 px-2 py-1 text-xs text-white">
               {m.controls.opponentResult(m.board.yutNames[latestResult])}
             </div>
           )}
@@ -415,7 +454,50 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
     );
   };
 
-  const shouldRenderRemotePanel = activeThrow?.source === 'remote' || (!isMyTurn && !isLastThrowByMe);
+  const renderDesktopThrowOverlay = () => {
+    const shouldShowOverlay = shouldRenderRemotePanel || Boolean(desktopPinnedRemoteFrame);
+    if (!shouldShowOverlay) {
+      return null;
+    }
+
+    if (isThrowMaskVisible) {
+      const maskOpacityClass = desktopThrowMaskPhase === 'fading' ? 'opacity-0' : 'opacity-100';
+      return (
+        <div className={`pointer-events-none absolute inset-0 z-30 transition-opacity duration-500 ${maskOpacityClass}`}>
+          <SquareFit>
+            <div className="relative h-full w-full overflow-hidden rounded-[10px]">
+              <div className="absolute inset-0 bg-slate-900/20 backdrop-blur-[2px]" />
+              <div className="absolute inset-0 flex items-center justify-center p-6">
+                <div className="w-[72%] max-w-[320px] rounded-lg border border-white/25 bg-black/35 px-4 py-3 text-center shadow-md">
+                  <p className="text-base font-semibold text-white sm:text-lg">
+                    {`${m.controls.opponentThrowing}${throwingDots}`}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </SquareFit>
+        </div>
+      );
+    }
+
+    if (latestResult !== null) {
+      return (
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex justify-center">
+          <div className="rounded-md bg-black/60 px-3 py-1 text-sm font-semibold text-white">
+            {m.controls.opponentResult(m.board.yutNames[latestResult])}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex justify-center">
+        <div className="rounded-md bg-black/45 px-3 py-1 text-sm font-semibold text-white">
+          {m.controls.opponentWaitingResult}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <>
@@ -511,22 +593,23 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
             </div>
 
             <div className="min-h-0">
-              <SquareFit>
-                {shouldRenderRemotePanel
-                  ? renderRemotePanel('h-full w-full')
-                  : (
-                    <YutThrowScene
-                      throwToken={throwToken}
-                      launchConfig={activeThrow?.launchConfig ?? null}
-                      onResult={handleThrowResult}
-                      onSettled={handleSettled}
-                      onFrame={handleLocalFrame}
-                      isDarkMode={isDarkMode}
-                      showDebugVisuals={showDebugVisuals}
-                      className="h-full w-full"
-                    />
-                  )}
-              </SquareFit>
+              <div className="relative h-full w-full">
+                <SquareFit>
+                  <YutThrowScene
+                    throwToken={throwToken}
+                    launchConfig={localLaunchConfig}
+                    displayFrame={desktopDisplayFrame}
+                    autoRotate={!isMobileLayout}
+                    onResult={handleThrowResult}
+                    onSettled={handleSettled}
+                    onFrame={handleLocalFrame}
+                    isDarkMode={isDarkMode}
+                    showDebugVisuals={showDebugVisuals}
+                    className="h-full w-full"
+                  />
+                </SquareFit>
+                {renderDesktopThrowOverlay()}
+              </div>
             </div>
           </CardContent>
         )}
@@ -554,7 +637,8 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
               : (
                 <YutThrowScene
                   throwToken={throwToken}
-                  launchConfig={activeThrow?.launchConfig ?? null}
+                  launchConfig={localLaunchConfig}
+                  autoRotate={!isMobileLayout}
                   onResult={handleThrowResult}
                   onSettled={handleSettled}
                   onFrame={handleLocalFrame}
