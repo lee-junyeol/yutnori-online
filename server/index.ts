@@ -52,6 +52,8 @@ interface RoomData {
   game: YutGame;
   players: { socketId: string; name: string }[];
   activeThrows: Record<string, string>;
+  activeThrowFrames: Record<string, ThrowStateFrame | undefined>;
+  activeThrowLaunchConfigs: Record<string, ThrowLaunchConfig | undefined>;
 }
 
 interface ThrowStats {
@@ -133,6 +135,8 @@ const pruneRoomPlayers = (roomId: string) => {
   Object.keys(room.activeThrows).forEach((throwId) => {
     if (!io.sockets.sockets.has(room.activeThrows[throwId])) {
       delete room.activeThrows[throwId];
+      delete room.activeThrowFrames[throwId];
+      delete room.activeThrowLaunchConfigs[throwId];
     }
   });
 
@@ -167,6 +171,8 @@ const clearSocketActiveThrows = (room: RoomData, socketId: string) => {
   Object.keys(room.activeThrows).forEach((throwId) => {
     if (room.activeThrows[throwId] === socketId) {
       delete room.activeThrows[throwId];
+      delete room.activeThrowFrames[throwId];
+      delete room.activeThrowLaunchConfigs[throwId];
     }
   });
 };
@@ -192,6 +198,14 @@ const removeSocketFromRoom = (socketId: string, targetRoomId?: string) => {
   }
 };
 
+const remapActiveThrowsToSocket = (room: RoomData, fromSocketId: string, toSocketId: string) => {
+  Object.keys(room.activeThrows).forEach((throwId) => {
+    if (room.activeThrows[throwId] === fromSocketId) {
+      room.activeThrows[throwId] = toSocketId;
+    }
+  });
+};
+
 io.on('connection', (socket: Socket) => {
   socket.emit('global_stats_update', globalThrowStats);
   socket.on('request_global_stats', () => {
@@ -204,6 +218,8 @@ io.on('connection', (socket: Socket) => {
         game: new YutGame([]),
         players: [],
         activeThrows: {},
+        activeThrowFrames: {},
+        activeThrowLaunchConfigs: {},
       };
       logToRoom(roomId, `Room created by ${playerName}`);
     }
@@ -219,6 +235,7 @@ io.on('connection', (socket: Socket) => {
       }
 
       activeRoom.players[existingPlayerIndex].socketId = socket.id;
+      remapActiveThrowsToSocket(activeRoom, existingSocketId, socket.id);
       socket.join(roomId);
       socket.emit('join_success', { roomId, playerName });
       socket.emit('game_state_update', activeRoom.game.getState());
@@ -263,10 +280,27 @@ io.on('connection', (socket: Socket) => {
 
     const playerIndex = room.players.findIndex((p) => p.name === playerName);
     if (playerIndex !== -1) {
+      const previousSocketId = room.players[playerIndex].socketId;
       room.players[playerIndex].socketId = socket.id;
+      remapActiveThrowsToSocket(room, previousSocketId, socket.id);
       socket.join(roomId);
       socket.emit('join_success', { roomId, playerName });
       socket.emit('game_state_update', room.game.getState());
+
+      Object.keys(room.activeThrows).forEach((throwId) => {
+        const frame = room.activeThrowFrames[throwId];
+        const throwerSocketId = room.activeThrows[throwId];
+        const launchConfig = room.activeThrowLaunchConfigs[throwId];
+        if (!throwerSocketId) return;
+        const throwerIndex = room.players.findIndex((p) => p.socketId === throwerSocketId);
+        if (throwerIndex === -1) return;
+        if (launchConfig) {
+          socket.emit('throw_started', { throwId, playerIndex: throwerIndex, launchConfig });
+        }
+        if (frame) {
+          socket.emit('throw_frame', { throwId, playerIndex: throwerIndex, frame });
+        }
+      });
       return;
     }
 
@@ -281,6 +315,7 @@ io.on('connection', (socket: Socket) => {
   socket.on('start_throw', ({ roomId, throwId, launchConfig }: { roomId: string; throwId: string; launchConfig: ThrowLaunchConfig }) => {
     const room = rooms[roomId];
     if (!room) return;
+    if (!isCurrentTurnSocket(room, socket.id)) return;
 
     const playerIndex = room.players.findIndex((p) => p.socketId === socket.id);
     if (playerIndex === -1) {
@@ -288,7 +323,21 @@ io.on('connection', (socket: Socket) => {
     }
 
     room.activeThrows[throwId] = socket.id;
+    room.activeThrowFrames[throwId] = undefined;
+    room.activeThrowLaunchConfigs[throwId] = launchConfig;
     socket.to(roomId).emit('throw_started', { throwId, playerIndex, launchConfig });
+  });
+
+  socket.on('submit_throw_frame', ({ roomId, throwId, frame }: { roomId: string; throwId: string; frame: ThrowStateFrame }) => {
+    const room = rooms[roomId];
+    if (!room) return;
+    if (room.activeThrows[throwId] !== socket.id) return;
+
+    const playerIndex = room.players.findIndex((p) => p.socketId === socket.id);
+    if (playerIndex === -1) return;
+
+    room.activeThrowFrames[throwId] = frame;
+    socket.to(roomId).emit('throw_frame', { throwId, playerIndex, frame });
   });
 
   socket.on('submit_throw_result', ({ roomId, result, throwId, finalFrame }: { roomId: string; result: number; throwId: string; finalFrame?: ThrowStateFrame }) => {
@@ -310,6 +359,8 @@ io.on('connection', (socket: Socket) => {
       io.to(roomId).emit('game_state_update', room.game.getState());
       io.emit('global_stats_update', globalThrowStats);
       delete room.activeThrows[throwId];
+      delete room.activeThrowFrames[throwId];
+      delete room.activeThrowLaunchConfigs[throwId];
     } catch (e) {
       logToRoom(roomId, `Error applying throw result: ${e}`);
     }

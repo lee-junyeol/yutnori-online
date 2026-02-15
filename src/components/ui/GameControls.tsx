@@ -2,8 +2,9 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { useGameStore } from '../../store/gameStore';
 import { YutResult } from '../../logic/types';
 import { createThrowLaunchConfig } from '../../logic/throwLaunch';
-import type { ThrowLaunchConfig } from '../../types/throw';
+import type { ThrowLaunchConfig, ThrowStateFrame } from '../../types/throw';
 import { YutThrowScene } from '../3d/YutThrowScene';
+import { YutThrowReplayScene } from '../3d/YutThrowReplayScene';
 import { Badge } from '../shadcn/ui/badge';
 import { Button } from '../shadcn/ui/button';
 import { Card, CardContent } from '../shadcn/ui/card';
@@ -66,11 +67,13 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
   const {
     gameState,
     startThrow,
+    submitThrowFrame,
     submitThrowResult,
     resetGame,
     playerName,
     lastThrow,
     incomingThrow,
+    remoteThrowFrame,
   } = useGameStore();
   const { m } = useI18n();
 
@@ -110,6 +113,8 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
   const simSettledCountedTokenRef = useRef(0);
   const handledIncomingThrowIdRef = useRef<string | null>(null);
   const remoteThrowWatchdogRef = useRef<number | null>(null);
+  const localLatestFrameRef = useRef<ThrowStateFrame | null>(null);
+  const localFrameEmitAtRef = useRef(0);
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 1023px)');
@@ -199,7 +204,7 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
         remoteThrowWatchdogRef.current = null;
       }
     };
-  }, [activeThrow, isThrowing]);
+  }, [activeThrow, isThrowing, remoteThrowFrame?.timestamp]);
 
   useEffect(() => {
     if (!lastThrow) {
@@ -237,6 +242,8 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
     const launchConfig = createThrowLaunchConfig();
 
     setLatestResult(null);
+    localLatestFrameRef.current = null;
+    localFrameEmitAtRef.current = 0;
     setActiveThrow({ throwId, source: 'local', launchConfig, startedAt: Date.now() });
     setIsThrowing(true);
     setThrowToken((prev) => prev + 1);
@@ -251,7 +258,7 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
     setLatestResult(result);
 
     if (activeThrow?.source === 'local') {
-      submitThrowResult(result, activeThrow.throwId);
+      submitThrowResult(result, activeThrow.throwId, localLatestFrameRef.current ?? undefined);
     }
 
     if (isMobileLayout) {
@@ -264,6 +271,19 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
   const handleSettled = () => {
     setIsThrowing(false);
   };
+
+  const handleLocalFrame = useCallback((frame: ThrowStateFrame) => {
+    if (activeThrow?.source !== 'local') {
+      return;
+    }
+    localLatestFrameRef.current = frame;
+    const now = Date.now();
+    if (now - localFrameEmitAtRef.current < 80) {
+      return;
+    }
+    localFrameEmitAtRef.current = now;
+    submitThrowFrame(activeThrow.throwId, frame);
+  }, [activeThrow, submitThrowFrame]);
 
   const scheduleSimThrow = () => {
     setSimLaunchConfig(createThrowLaunchConfig());
@@ -314,20 +334,39 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
     });
   }, [simTarget, simThrowToken]);
 
-  const renderRemotePanel = (sizeClass: string) => (
-    <div className={`squircle-inner flex ${sizeClass} flex-col items-center justify-center rounded-[10px] border border-slate-200 bg-slate-50 p-3 text-center dark:border-slate-700 dark:bg-slate-900/50`}>
-      {isThrowing ? (
-        <>
-          <p className="text-base font-semibold text-slate-700 dark:text-slate-200">{m.controls.opponentThrowing}</p>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{m.controls.opponentWaitingResult}</p>
-        </>
-      ) : (
+  const remoteActiveFrame: ThrowStateFrame | null = (
+    activeThrow?.source === 'remote'
+    && remoteThrowFrame?.throwId === activeThrow.throwId
+  ) ? remoteThrowFrame.frame : (
+    activeThrow?.source === 'remote' && lastThrow?.throwId === activeThrow.throwId
+      ? (lastThrow.finalFrame ?? null)
+      : null
+  );
+
+  const renderRemotePanel = (sizeClass: string) => {
+    if (isThrowing && activeThrow?.source === 'remote') {
+      return (
+        <div className={`relative ${sizeClass}`}>
+          <YutThrowReplayScene
+            frame={remoteActiveFrame}
+            isDarkMode={isDarkMode}
+            className="h-full w-full"
+          />
+          <div className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 rounded bg-black/55 px-2 py-1 text-xs text-white">
+            {m.controls.opponentThrowing}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className={`squircle-inner flex ${sizeClass} flex-col items-center justify-center rounded-[10px] border border-slate-200 bg-slate-50 p-3 text-center dark:border-slate-700 dark:bg-slate-900/50`}>
         <p className="text-lg font-bold text-slate-700 dark:text-slate-200">
           {latestResult !== null ? m.controls.opponentResult(m.board.yutNames[latestResult]) : m.controls.opponentWaitingResult}
         </p>
-      )}
-    </div>
-  );
+      </div>
+    );
+  };
 
   const shouldRenderRemotePanel = !isMyTurn || activeThrow?.source === 'remote';
 
@@ -434,6 +473,7 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
                       launchConfig={activeThrow?.launchConfig ?? null}
                       onResult={handleThrowResult}
                       onSettled={handleSettled}
+                      onFrame={handleLocalFrame}
                       isDarkMode={isDarkMode}
                       showDebugVisuals={showDebugVisuals}
                       className="h-full w-full"
@@ -470,6 +510,7 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
                   launchConfig={activeThrow?.launchConfig ?? null}
                   onResult={handleThrowResult}
                   onSettled={handleSettled}
+                  onFrame={handleLocalFrame}
                   isDarkMode={isDarkMode}
                   showDebugVisuals={showDebugVisuals}
                   className="mx-auto w-full max-w-[380px] aspect-square"

@@ -70,6 +70,7 @@ interface GameStore {
   joinError: string | null;
   lastThrow: { result: YutResult; timestamp: number; playerIndex: number; throwId: string; finalFrame?: ThrowStateFrame } | null;
   incomingThrow: { throwId: string; playerIndex: number; launchConfig: ThrowLaunchConfig; timestamp: number } | null;
+  remoteThrowFrame: { throwId: string; playerIndex: number; frame: ThrowStateFrame; timestamp: number } | null;
   throwStats: ThrowStats;
 
   connectToServer: () => void;
@@ -80,6 +81,7 @@ interface GameStore {
   initGame: (playerNames: string[]) => void;
 
   startThrow: (throwId: string, launchConfig: ThrowLaunchConfig) => void;
+  submitThrowFrame: (throwId: string, frame: ThrowStateFrame) => void;
   submitThrowResult: (result: YutResult, throwId: string, finalFrame?: ThrowStateFrame) => void;
   movePiece: (playerIndex: number, pieceIndex: number, yutResultIndex: number) => void;
   resetGame: () => void;
@@ -95,6 +97,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   joinError: null,
   lastThrow: null,
   incomingThrow: null,
+  remoteThrowFrame: null,
   throwStats: EMPTY_THROW_STATS,
 
   connectToServer: () => {
@@ -155,6 +158,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
           ...payload,
           timestamp: Date.now(),
         },
+        remoteThrowFrame: null,
+      });
+    });
+
+    socket.on('throw_frame', (payload: { throwId: string; playerIndex: number; frame: ThrowStateFrame }) => {
+      set({
+        remoteThrowFrame: {
+          ...payload,
+          timestamp: Date.now(),
+        },
       });
     });
 
@@ -167,6 +180,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
       set({
         lastThrow: { ...payload, timestamp: Date.now() },
         incomingThrow: null,
+        remoteThrowFrame: payload.finalFrame
+          ? {
+              throwId: payload.throwId,
+              playerIndex: payload.playerIndex,
+              frame: payload.finalFrame,
+              timestamp: Date.now(),
+            }
+          : null,
       });
     });
 
@@ -234,6 +255,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (socket && socket.connected && roomId) {
       captureEvent('throw_started', { room_id: roomId, throw_id: throwId });
       socket.emit('start_throw', { roomId, throwId, launchConfig });
+    }
+  },
+
+  submitThrowFrame: (throwId, frame) => {
+    const { socket, roomId } = get();
+    if (socket && socket.connected && roomId) {
+      socket.emit('submit_throw_frame', { roomId, throwId, frame });
     }
   },
 

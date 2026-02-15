@@ -353,6 +353,7 @@ export const YutThrowScene: React.FC<YutThrowSceneProps> = ({
   className,
 }) => {
   const [isThrowing, setIsThrowing] = useState(false);
+  const [isStreamingFrames, setIsStreamingFrames] = useState(false);
   const [sticks, setSticks] = useState<StickState[]>([
     { stopped: false, isNak: false, isFlatUp: false },
     { stopped: false, isNak: false, isFlatUp: false },
@@ -386,6 +387,7 @@ export const YutThrowScene: React.FC<YutThrowSceneProps> = ({
       { stopped: false, isNak: false, isFlatUp: false },
       { stopped: false, isNak: false, isFlatUp: false },
     ]);
+    setIsStreamingFrames(true);
     setIsThrowing(true);
     const timer = window.setTimeout(() => {
       setIsThrowing(false);
@@ -403,7 +405,7 @@ export const YutThrowScene: React.FC<YutThrowSceneProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!isThrowing || !onFrame) return;
+    if (!isStreamingFrames || !onFrame) return;
 
     const interval = window.setInterval(() => {
       onFrame({
@@ -413,7 +415,7 @@ export const YutThrowScene: React.FC<YutThrowSceneProps> = ({
     }, 50);
 
     return () => window.clearInterval(interval);
-  }, [isThrowing, onFrame]);
+  }, [isStreamingFrames, onFrame]);
 
   const updateStick = useCallback((index: number, state: StickState) => {
     setSticks((prev) => {
@@ -456,6 +458,7 @@ export const YutThrowScene: React.FC<YutThrowSceneProps> = ({
     settleEmitTimerRef.current = window.setTimeout(() => {
       onResult(result);
       onSettled();
+      setIsStreamingFrames(false);
       settleEmitTimerRef.current = null;
     }, 500);
   }, [isThrowing, launchConfig, onResult, onSettled, sticks, throwToken]);
