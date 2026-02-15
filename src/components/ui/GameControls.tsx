@@ -547,7 +547,27 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
             )}
           </CardContent>
         ) : (
-          <CardContent className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3 p-[10px] overflow-hidden">
+          <CardContent className="grid h-full min-h-0 grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3 p-[10px] overflow-hidden">
+            <div className="min-h-0">
+              <div className="relative h-full w-full">
+                <SquareFit>
+                  <YutThrowScene
+                    throwToken={throwToken}
+                    launchConfig={localLaunchConfig}
+                    displayFrame={desktopDisplayFrame}
+                    autoRotate={!isMobileLayout}
+                    onResult={handleThrowResult}
+                    onSettled={handleSettled}
+                    onFrame={handleLocalFrame}
+                    isDarkMode={isDarkMode}
+                    showDebugVisuals={showDebugVisuals}
+                    className="h-full w-full"
+                  />
+                </SquareFit>
+                {renderDesktopThrowOverlay()}
+              </div>
+            </div>
+
             <div className="flex min-h-0 flex-col gap-2">
               <div className="text-center">
                 <p className="text-xs text-slate-500 dark:text-slate-400">{m.controls.currentTurn}</p>
@@ -590,26 +610,6 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
                   {m.controls.simRun}
                 </Button>
               )}
-            </div>
-
-            <div className="min-h-0">
-              <div className="relative h-full w-full">
-                <SquareFit>
-                  <YutThrowScene
-                    throwToken={throwToken}
-                    launchConfig={localLaunchConfig}
-                    displayFrame={desktopDisplayFrame}
-                    autoRotate={!isMobileLayout}
-                    onResult={handleThrowResult}
-                    onSettled={handleSettled}
-                    onFrame={handleLocalFrame}
-                    isDarkMode={isDarkMode}
-                    showDebugVisuals={showDebugVisuals}
-                    className="h-full w-full"
-                  />
-                </SquareFit>
-                {renderDesktopThrowOverlay()}
-              </div>
             </div>
           </CardContent>
         )}

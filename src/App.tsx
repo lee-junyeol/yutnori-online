@@ -10,16 +10,48 @@ import { Button } from './components/shadcn/ui/button';
 import { Card } from './components/shadcn/ui/card';
 import { useI18n } from './i18n';
 
-const BoardFrame: React.FC<{ children: React.ReactNode; minSize?: number }> = ({ children, minSize = 200 }) => {
+const BoardFrame: React.FC<{
+  children: React.ReactNode;
+  minSize?: number;
+  dock?: React.ReactNode;
+  dockOffsetPx?: number;
+}> = ({ children, minSize = 200, dock, dockOffsetPx = 8 }) => {
   const hostRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(minSize);
+  const [dockHeight, setDockHeight] = useState(0);
+  const hasDock = Boolean(dock);
+
+  useLayoutEffect(() => {
+    if (!hasDock || !dockRef.current) {
+      setDockHeight(0);
+      return undefined;
+    }
+
+    const dockEl = dockRef.current;
+    const updateDockHeight = () => {
+      setDockHeight(Math.ceil(dockEl.getBoundingClientRect().height));
+    };
+
+    updateDockHeight();
+    const observer = new ResizeObserver(updateDockHeight);
+    observer.observe(dockEl);
+    window.addEventListener('resize', updateDockHeight);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', updateDockHeight);
+    };
+  }, [dock, hasDock]);
 
   useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host) return;
 
     const update = () => {
-      const next = Math.max(minSize, Math.floor(Math.min(host.clientWidth, host.clientHeight)));
+      const reservedHeight = hasDock ? (dockOffsetPx + dockHeight) : 0;
+      const heightBudget = Math.max(0, host.clientHeight - reservedHeight);
+      const next = Math.max(minSize, Math.floor(Math.min(host.clientWidth, heightBudget)));
       setSize(next);
     };
 
@@ -32,12 +64,26 @@ const BoardFrame: React.FC<{ children: React.ReactNode; minSize?: number }> = ({
       observer.disconnect();
       window.removeEventListener('resize', update);
     };
-  }, [minSize]);
+  }, [dockHeight, dockOffsetPx, hasDock, minSize]);
 
   return (
     <div ref={hostRef} className="grid h-full w-full place-items-center overflow-visible">
-      <div className="shrink-0" style={{ width: `${size}px`, height: `${size}px` }}>
-        {children}
+      <div
+        className="relative shrink-0"
+        style={{ width: `${size}px`, height: `${size + (hasDock ? (dockOffsetPx + dockHeight) : 0)}px` }}
+      >
+        <div className="absolute left-0 top-0" style={{ width: `${size}px`, height: `${size}px` }}>
+          {children}
+        </div>
+        {hasDock && (
+          <div
+            ref={dockRef}
+            className="absolute left-1/2 z-20 w-full -translate-x-1/2 pointer-events-auto"
+            style={{ top: `${size + dockOffsetPx}px` }}
+          >
+            {dock}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -287,28 +333,25 @@ function App() {
                 </Card>
 
                 <Card className="min-h-0 flex-1 border-slate-200 bg-white/80 p-5 dark:border-slate-700 dark:bg-slate-900/70">
-                  <div className="flex h-full min-h-0 flex-col gap-2">
-                    <div className="min-h-0 flex-1">
-                      <BoardFrame>
+                  <div className="h-full min-h-0">
+                    <BoardFrame dock={<WaitingPiecesDock />} dockOffsetPx={14}>
                         <div className="aspect-square h-full w-full">
                           <GameBoard showNodeNumbers={showNodeNumbers} />
                         </div>
                       </BoardFrame>
-                    </div>
-                    <WaitingPiecesDock />
                   </div>
                 </Card>
 
                 <div className="grid flex-none grid-cols-2 gap-3">
-                  <div className="h-[240px] min-h-0 overflow-hidden">
-                    <GameControls showDebugVisuals={showNodeNumbers} />
-                  </div>
-
                   <Card className="h-[240px] border-slate-200 bg-white/80 p-[10px] dark:border-slate-700 dark:bg-slate-900/70">
                     <div className="h-full min-h-0 overflow-hidden">
                       <PlayerInfo />
                     </div>
                   </Card>
+
+                  <div className="h-[240px] min-h-0 overflow-hidden">
+                    <GameControls showDebugVisuals={showNodeNumbers} />
+                  </div>
                 </div>
                 </div>
               )}
@@ -348,15 +391,12 @@ function App() {
               {isDesktopLayout && (
                 <div className="grid min-h-0 flex-1 gap-3 grid-cols-[minmax(400px,1fr)_minmax(360px,0.95fr)]">
                   <Card className="flex min-h-0 border-slate-200 bg-white/80 p-[10px] dark:border-slate-700 dark:bg-slate-900/70">
-                    <div className="flex h-full w-full min-h-0 flex-col gap-2">
-                      <div className="min-h-0 flex-1">
-                        <BoardFrame minSize={400}>
+                    <div className="h-full w-full min-h-0">
+                        <BoardFrame minSize={400} dock={<WaitingPiecesDock />} dockOffsetPx={14}>
                           <div className="aspect-square h-full w-full">
                             <GameBoard showNodeNumbers={showNodeNumbers} />
                           </div>
                         </BoardFrame>
-                      </div>
-                      <WaitingPiecesDock />
                     </div>
                   </Card>
 
