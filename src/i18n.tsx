@@ -45,6 +45,7 @@ type Messages = {
     throwDialogResult: (result: string) => string;
     throwDialogReading: string;
     opponentThrowing: string;
+    remoteFramePending: string;
     opponentWaitingResult: string;
     opponentResult: (result: string) => string;
     simRun: string;
@@ -112,6 +113,7 @@ const messages: Record<Locale, Messages> = {
       throwDialogResult: (result) => `Result: ${result}`,
       throwDialogReading: 'Reading result...',
       opponentThrowing: 'Opponent is throwing...',
+      remoteFramePending: 'Waiting for synced throw frames...',
       opponentWaitingResult: 'Waiting for the result.',
       opponentResult: (result) => `Result: ${result}`,
       simRun: 'Run 200 Sim',
@@ -192,6 +194,7 @@ const messages: Record<Locale, Messages> = {
       throwDialogResult: (result) => `결과: ${result}`,
       throwDialogReading: '결과 판정 중입니다.',
       opponentThrowing: '상대가 윷을 던지는 중...',
+      remoteFramePending: '동기화 프레임 수신 대기 중...',
       opponentWaitingResult: '결과를 기다리는 중입니다.',
       opponentResult: (result) => `결과: ${result}`,
       simRun: '200회 시뮬레이션',

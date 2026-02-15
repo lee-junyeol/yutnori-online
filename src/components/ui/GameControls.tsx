@@ -347,11 +347,17 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
     if (isThrowing && activeThrow?.source === 'remote') {
       return (
         <div className={`relative ${sizeClass}`}>
-          <YutThrowReplayScene
-            frame={remoteActiveFrame}
-            isDarkMode={isDarkMode}
-            className="h-full w-full"
-          />
+          {remoteActiveFrame ? (
+            <YutThrowReplayScene
+              frame={remoteActiveFrame}
+              isDarkMode={isDarkMode}
+              className="h-full w-full"
+            />
+          ) : (
+            <div className="squircle-inner flex h-full w-full flex-col items-center justify-center rounded-[10px] border border-slate-200 bg-slate-50 p-3 text-center dark:border-slate-700 dark:bg-slate-900/60">
+              <p className="text-sm font-medium text-slate-600 dark:text-slate-300">{m.controls.remoteFramePending}</p>
+            </div>
+          )}
           <div className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 rounded bg-black/55 px-2 py-1 text-xs text-white">
             {m.controls.opponentThrowing}
           </div>

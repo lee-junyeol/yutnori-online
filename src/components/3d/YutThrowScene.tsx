@@ -5,7 +5,7 @@ import { OrbitControls } from '@react-three/drei';
 import { STLLoader } from 'three-stdlib';
 import * as THREE from 'three';
 import { YutResult } from '../../logic/types';
-import type { ThrowLaunchConfig, StickTransformFrame, ThrowStateFrame } from '../../types/throw';
+import type { ThrowLaunchConfig, StickLaunchConfig, StickTransformFrame, ThrowStateFrame } from '../../types/throw';
 
 type StickState = {
   stopped: boolean;
@@ -26,6 +26,7 @@ interface YutThrowSceneProps {
 
 interface ThrowingYutStickProps {
   position: [number, number, number];
+  launch?: StickLaunchConfig;
   throwToken: number;
   onUpdate: (state: StickState) => void;
   onTransform?: (transform: StickTransformFrame) => void;
@@ -56,6 +57,7 @@ const THROW_POSITION_OFFSET = 0.006;
 
 const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
   position,
+  launch,
   onUpdate,
   throwToken,
   onTransform,
@@ -152,17 +154,23 @@ const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
     onUpdate(prevState.current);
 
     api.wakeUp();
-    const randX = position[0] + (Math.random() - 0.5) * THROW_POSITION_RANGE;
-    const randZ = position[2] + (Math.random() - 0.5) * THROW_POSITION_RANGE;
+    const randX = position[0] + (launch?.offsetX ?? ((Math.random() - 0.5) * THROW_POSITION_RANGE));
+    const randZ = position[2] + (launch?.offsetZ ?? ((Math.random() - 0.5) * THROW_POSITION_RANGE));
     const throwHeight = 3;
     api.position.set(randX, throwHeight, randZ);
     api.velocity.set(0, 0, 0);
     api.angularVelocity.set(0, 0, 0);
-    api.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+    api.rotation.set(
+      launch?.rotation[0] ?? (Math.random() * Math.PI),
+      launch?.rotation[1] ?? (Math.random() * Math.PI),
+      launch?.rotation[2] ?? (Math.random() * Math.PI),
+    );
 
     const force = 22;
+    const impulseX = launch?.impulseX ?? ((Math.random() - 0.5) * force * THROW_HORIZONTAL_RANDOMNESS);
+    const impulseZ = launch?.impulseZ ?? ((Math.random() - 0.5) * force * THROW_HORIZONTAL_RANDOMNESS);
     api.applyImpulse(
-      [(Math.random() - 0.5) * force * THROW_HORIZONTAL_RANDOMNESS, force, (Math.random() - 0.5) * force * THROW_HORIZONTAL_RANDOMNESS],
+      [impulseX, force, impulseZ],
       [randX + THROW_POSITION_OFFSET, throwHeight - 0.5, randZ + THROW_POSITION_OFFSET],
     );
 
@@ -191,7 +199,7 @@ const ThrowingYutStick: React.FC<ThrowingYutStickProps> = ({
       isThrowingRef.current = false;
       throwStateTimer.current = null;
     }, 500);
-  }, [throwToken, api, position, onUpdate, smoothStop]);
+  }, [throwToken, api, position, launch, onUpdate, smoothStop]);
 
   useEffect(() => {
     const unsubscribe = api.velocity.subscribe((v) => {
@@ -480,6 +488,7 @@ export const YutThrowScene: React.FC<YutThrowSceneProps> = ({
 
             <ThrowingYutStick
               position={[-1.2, 5, 0]}
+              launch={launchConfig?.sticks[0]}
               throwToken={throwToken}
               onUpdate={(s) => updateStick(0, s)}
               onTransform={(tr) => { transformsRef.current[0] = tr; }}
@@ -487,6 +496,7 @@ export const YutThrowScene: React.FC<YutThrowSceneProps> = ({
             />
             <ThrowingYutStick
               position={[-0.4, 5, 0]}
+              launch={launchConfig?.sticks[1]}
               throwToken={throwToken}
               onUpdate={(s) => updateStick(1, s)}
               onTransform={(tr) => { transformsRef.current[1] = tr; }}
@@ -494,6 +504,7 @@ export const YutThrowScene: React.FC<YutThrowSceneProps> = ({
             />
             <ThrowingYutStick
               position={[0.4, 5, 0]}
+              launch={launchConfig?.sticks[2]}
               throwToken={throwToken}
               onUpdate={(s) => updateStick(2, s)}
               onTransform={(tr) => { transformsRef.current[2] = tr; }}
@@ -501,6 +512,7 @@ export const YutThrowScene: React.FC<YutThrowSceneProps> = ({
             />
             <ThrowingYutStick
               position={[1.2, 5, 0]}
+              launch={launchConfig?.sticks[3]}
               throwToken={throwToken}
               isBackDo
               onUpdate={(s) => updateStick(3, s)}
