@@ -264,11 +264,12 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
     }
   };
 
-  const handleThrowResult = (result: YutResult) => {
+  const handleThrowResult = (result: YutResult, finalFrame?: ThrowStateFrame) => {
     setLatestResult(result);
 
     if (activeThrow?.source === 'local') {
-      submitThrowResult(result, activeThrow.throwId, localLatestFrameRef.current ?? undefined);
+      const resolvedFinalFrame = finalFrame ?? localLatestFrameRef.current ?? undefined;
+      submitThrowResult(result, activeThrow.throwId, resolvedFinalFrame);
     }
 
     if (isMobileLayout) {

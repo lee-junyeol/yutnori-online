@@ -16,7 +16,7 @@ type StickState = {
 interface YutThrowSceneProps {
   throwToken: number;
   launchConfig: ThrowLaunchConfig | null;
-  onResult: (result: YutResult) => void;
+  onResult: (result: YutResult, finalFrame?: ThrowStateFrame) => void;
   onSettled: () => void;
   onFrame?: (frame: ThrowStateFrame) => void;
   isDarkMode?: boolean;
@@ -464,7 +464,15 @@ export const YutThrowScene: React.FC<YutThrowSceneProps> = ({
     }
 
     settleEmitTimerRef.current = window.setTimeout(() => {
-      onResult(result);
+      const finalFrame: ThrowStateFrame = {
+        t: Date.now() - startAtRef.current,
+        sticks: transformsRef.current.map((stick) => ({
+          position: [...stick.position] as [number, number, number],
+          quaternion: [...stick.quaternion] as [number, number, number, number],
+        })) as ThrowStateFrame['sticks'],
+        done: true,
+      };
+      onResult(result, finalFrame);
       onSettled();
       setIsStreamingFrames(false);
       settleEmitTimerRef.current = null;
