@@ -67,13 +67,11 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
   const {
     gameState,
     startThrow,
-    submitThrowFrame,
     submitThrowResult,
     resetGame,
     playerName,
     lastThrow,
     incomingThrow,
-    remoteThrowFrame,
   } = useGameStore();
   const { m } = useI18n();
 
@@ -89,6 +87,8 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
   const [isDarkMode, setIsDarkMode] = useState(() =>
     typeof document !== 'undefined' ? document.documentElement.classList.contains('dark') : false,
   );
+  const THROW_DOT_PATTERN = [0, 1, 2, 3, 2, 1] as const;
+  const [throwingDotStep, setThrowingDotStep] = useState(0);
   const [latestResult, setLatestResult] = useState<YutResult | null>(null);
   const [activeThrow, setActiveThrow] = useState<ActiveThrowContext | null>(null);
   const [simOpen, setSimOpen] = useState(false);
@@ -114,7 +114,6 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
   const handledIncomingThrowIdRef = useRef<string | null>(null);
   const remoteThrowWatchdogRef = useRef<number | null>(null);
   const localLatestFrameRef = useRef<ThrowStateFrame | null>(null);
-  const localFrameEmitAtRef = useRef(0);
 
   useEffect(() => {
     const media = window.matchMedia('(max-width: 1023px)');
@@ -152,6 +151,17 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!(isThrowing && activeThrow?.source === 'remote')) {
+      setThrowingDotStep(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setThrowingDotStep((prev) => (prev + 1) % THROW_DOT_PATTERN.length);
+    }, 260);
+    return () => window.clearInterval(timer);
+  }, [activeThrow?.source, isThrowing]);
 
   useEffect(() => {
     if (!incomingThrow) {
@@ -204,7 +214,7 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
         remoteThrowWatchdogRef.current = null;
       }
     };
-  }, [activeThrow, isThrowing, remoteThrowFrame?.timestamp]);
+  }, [activeThrow, isThrowing]);
 
   useEffect(() => {
     if (!lastThrow) {
@@ -215,6 +225,7 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
 
     if (activeThrow?.source === 'remote' && activeThrow.throwId === lastThrow.throwId) {
       setIsThrowing(false);
+      setActiveThrow(null);
       handledIncomingThrowIdRef.current = null;
 
       if (isMobileLayout) {
@@ -243,7 +254,6 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
 
     setLatestResult(null);
     localLatestFrameRef.current = null;
-    localFrameEmitAtRef.current = 0;
     setActiveThrow({ throwId, source: 'local', launchConfig, startedAt: Date.now() });
     setIsThrowing(true);
     setThrowToken((prev) => prev + 1);
@@ -277,13 +287,7 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
       return;
     }
     localLatestFrameRef.current = frame;
-    const now = Date.now();
-    if (now - localFrameEmitAtRef.current < 80) {
-      return;
-    }
-    localFrameEmitAtRef.current = now;
-    submitThrowFrame(activeThrow.throwId, frame);
-  }, [activeThrow, submitThrowFrame]);
+  }, [activeThrow]);
 
   const scheduleSimThrow = () => {
     setSimLaunchConfig(createThrowLaunchConfig());
@@ -334,33 +338,35 @@ export const GameControls: React.FC<GameControlsProps> = ({ showDebugVisuals = f
     });
   }, [simTarget, simThrowToken]);
 
-  const remoteActiveFrame: ThrowStateFrame | null = (
-    activeThrow?.source === 'remote'
-    && remoteThrowFrame?.throwId === activeThrow.throwId
-  ) ? remoteThrowFrame.frame : (
-    activeThrow?.source === 'remote' && lastThrow?.throwId === activeThrow.throwId
-      ? (lastThrow.finalFrame ?? null)
-      : null
-  );
+  const remoteFinalFrame = lastThrow?.finalFrame ?? null;
+  const throwingDots = '.'.repeat(THROW_DOT_PATTERN[throwingDotStep]);
 
   const renderRemotePanel = (sizeClass: string) => {
     if (isThrowing && activeThrow?.source === 'remote') {
       return (
+        <div className={sizeClass}>
+          <div className="squircle-inner flex h-full w-full flex-col items-center justify-center rounded-[10px] border border-slate-200 bg-slate-50 p-3 text-center dark:border-slate-700 dark:bg-slate-900/60">
+            <p className="text-base font-semibold text-slate-700 dark:text-slate-200">
+              {`${m.controls.opponentThrowing}${throwingDots}`}
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    if (remoteFinalFrame) {
+      return (
         <div className={`relative ${sizeClass}`}>
-          {remoteActiveFrame ? (
-            <YutThrowReplayScene
-              frame={remoteActiveFrame}
-              isDarkMode={isDarkMode}
-              className="h-full w-full"
-            />
-          ) : (
-            <div className="squircle-inner flex h-full w-full flex-col items-center justify-center rounded-[10px] border border-slate-200 bg-slate-50 p-3 text-center dark:border-slate-700 dark:bg-slate-900/60">
-              <p className="text-sm font-medium text-slate-600 dark:text-slate-300">{m.controls.remoteFramePending}</p>
+          <YutThrowReplayScene
+            frame={remoteFinalFrame}
+            isDarkMode={isDarkMode}
+            className="h-full w-full"
+          />
+          {latestResult !== null && (
+            <div className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 rounded bg-black/55 px-2 py-1 text-xs text-white">
+              {m.controls.opponentResult(m.board.yutNames[latestResult])}
             </div>
           )}
-          <div className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 rounded bg-black/55 px-2 py-1 text-xs text-white">
-            {m.controls.opponentThrowing}
-          </div>
         </div>
       );
     }
