@@ -456,13 +456,13 @@ const Floor: React.FC<{ isDarkMode: boolean }> = ({ isDarkMode }) => {
   const [ref] = useBox(() => ({
     type: 'Static',
     position: [0, -2, 0],
-    args: [26, 4, 26],
+    args: [28, 4, 28],
     material: { friction: 0.85, restitution: 0 },
   }));
 
   return (
     <mesh ref={ref} receiveShadow>
-      <boxGeometry args={[26, 4, 26]} />
+      <boxGeometry args={[28, 4, 28]} />
       <meshStandardMaterial color={isDarkMode ? '#c4cad0' : '#d1d8e3'} roughness={0.9} />
     </mesh>
   );

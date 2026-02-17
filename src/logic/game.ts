@@ -64,7 +64,28 @@ export class YutGame {
     }
 
     public getValidMoves(playerIndex: number, pieceIndex: number): number[] {
-        return [];
+        if (this.state.isGameOver) return [];
+        if (playerIndex !== this.state.currentTurnPlayerIndex) return [];
+
+        const player = this.state.players[playerIndex];
+        if (!player) return [];
+
+        const piece = player.pieces[pieceIndex];
+        if (!piece || piece.isFinished) return [];
+
+        const validMoveIndexes: number[] = [];
+
+        for (let i = 0; i < this.state.yutResults.length; i++) {
+            const yutResult = this.state.yutResults[i];
+            if (yutResult === YutResult.NAK) continue;
+
+            const { destinationId } = this.calculateMove(piece.currentNodeId, yutResult);
+            if (BOARD_NODES[destinationId] !== undefined) {
+                validMoveIndexes.push(i);
+            }
+        }
+
+        return validMoveIndexes;
     }
 
     public movePiece(playerIndex: number, pieceIndex: number, yutResultIndex: number): boolean {
