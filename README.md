@@ -1,73 +1,32 @@
-# React + TypeScript + Vite
+# Yutnori Online
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+실시간 멀티플레이 3D 윷놀이 웹 게임입니다. 방 코드로 참가자를 모아 턴제 윷놀이를 진행하며, 윷가락 투척 동작을 Three.js 물리 시뮬레이션으로 구현했습니다.
 
-Currently, two official plugins are available:
+- **라이브 서비스**: https://junyeol.com/yutnori/
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## 주요 기능
 
-## React Compiler
+- 방(Room) 기반 실시간 멀티플레이 및 턴·말 이동 상태 동기화
+- Three.js / React Three Fiber 기반 3D 윷 투척 연출 및 결과 판정
+- 전역 투척 통계 수집 및 한국어/영어 UI 전환
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## 설계 포인트
 
-## Expanding the ESLint configuration
+- **렌더링 모델과 물리 충돌체 분리**: 3D 외형 메쉬를 그대로 충돌 계산에 사용하면 바닥 충돌 시 과하게 튀는 문제가 발생해, 계산용 충돌체를 구 5개와 직육면체 1개로 단순화했습니다.
+- **최종 정지 상태 동기화**: 투척 프레임 전체를 모든 참가자에게 실시간 전송하는 대신 시뮬레이션이 끝난 뒤 정지 결과만 공유하고, 상대방 화면에는 투척 중 블러와 상태 안내를 표시해 네트워크 부담을 줄였습니다.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## 기술 스택
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+- **Frontend**: React, TypeScript, Vite, Zustand, Tailwind CSS, Three.js, `@react-three/fiber`, `@react-three/drei`, `@react-three/cannon`
+- **Backend / Realtime**: Express, Socket.IO
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+## 로컬 실행
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
-
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm install
+cp .env.example .env
+# 서버 실행
+npm run server
+# 클라이언트 개발 서버 실행
+npm run dev
 ```
